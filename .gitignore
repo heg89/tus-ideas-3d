@@ -1,7 +1,10 @@
-*.json
-*.pdf
 .env*
 *.zip
 *.log
 node_modules/
 backups/
+dist/
+*.pdf
+*.json
+!package.json
+!package-lock.json

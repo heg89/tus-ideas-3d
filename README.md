@@ -31,3 +31,9 @@ Después de compilar instalá Playwright para Python y Chromium con `python -m p
 ## Acceso manual alternativo
 
 En Configuración → Google Drive → Acceso manual con token temporal podés usar un token de acceso OAuth vigente del mismo proyecto con permiso exclusivo `drive.appdata`. Al conectarte se vacía el campo. El token permanece en memoria hasta desconectar, recargar o recibir un rechazo de sesión. Al vencer, ingresá otro o usá Conectar con Google. No lo incluyas en archivos, GitHub ni mensajes.
+
+## Versión instalable y uso sin conexión
+
+Con Node 22.12 o superior, ejecutá `npm ci` y `npm run build:pwa`. Publicá solo el contenido de dist en un origen HTTPS dedicado. Abrí la dirección con conexión en cada equipo, esperá que termine de cargar e instalá desde el menú del navegador. Con el sitio ya cargado se puede trabajar sin conexión. Para recibir actualizaciones cerrá todas las ventanas de la app y volvé a abrir con Internet. Probá la caché con `python tests/offline.py` después de compilar la PWA.
+
+Para abrir directamente desde el disco, generá el HTML portátil con `npm run build`. Drive requiere HTTPS o localhost. Cada dirección tiene su propia base de datos. Exportá antes de cambiar de dirección o desinstalar. Las copias de Drive se restauran manualmente y requieren conexión. La instalación no agrega autenticación al sitio.

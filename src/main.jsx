@@ -163,7 +163,6 @@ function App({ db, status }) {
             {status === "saving" ? "Guardando…" : "● VERSIÓN 2.0"}
           </div>
         </header>
-        <div id="cloud-status" aria-live="polite" />
         {view === "home" && <Home api={app.current} />}
         {[
           Calculator,

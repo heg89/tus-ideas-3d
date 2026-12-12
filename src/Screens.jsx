@@ -1,4 +1,3 @@
-import Drive from "./Drive.jsx";
 import React from "react";
 import { CatalogCards, History } from "./Lists.jsx";
 export const titles = {
@@ -675,7 +674,6 @@ export function Settings({ app, view }) {
       className={view === "settings" ? "view active" : "view"}
     >
       <div className="grid">
-        <Drive app={app} />
         <div className="card span-6">
           <h2>Datos del emprendimiento</h2>
           <div className="field">

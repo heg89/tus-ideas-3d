@@ -1,0 +1,18 @@
+Tus Ideas 3D | Prueba de Google Drive
+1. Extraé el ZIP completo y abrí Iniciar.cmd. Dejá la consola abierta.
+   Solo sirve index.html a esta PC en http://localhost:4173/
+2. En Google Cloud elegí un proyecto para Tus Ideas 3D y habilitá Google Drive API.
+   https://console.cloud.google.com/apis/library/drive.googleapis.com
+   Configurá Google Auth Platform, agregá tu cuenta de prueba y el permiso
+   https://www.googleapis.com/auth/drive.appdata
+   Creá un cliente OAuth web en https://console.cloud.google.com/auth/clients
+   Orígenes de JavaScript autorizados (sin barra final)
+   http://localhost
+   http://localhost:4173
+3. En Configuración > Google Drive pegá solo el ID de cliente web.
+   Elegí Preparar conexión y Conectar con Google. Autorizá tu cuenta.
+   Si ya usás un token temporal del proyecto, podés usar el acceso manual.
+4. Hacé clic en Validar conexión. La prueba crea, lee y elimina un archivo ficticio.
+   No hace falta importar, restaurar ni subir registros. Mantené desactivadas las copias automáticas para la prueba.
+5. Cuando veas Conexión validada, desconectá y cerrá el navegador y la consola.
+   Si falla, compartí solo el mensaje de error, sin credenciales.

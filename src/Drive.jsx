@@ -114,6 +114,7 @@ export default function Drive({ app }) {
           res.status +
           "). Verificá la cuenta y los permisos.",
       );
+    if (res.status === 204) return null;
     return res.json();
   }
   async function recent() {
@@ -179,6 +180,63 @@ export default function Drive({ app }) {
     setBusy(true);
     oauth.requestAccessToken({ prompt: hint.trim() ? "" : "select_account" });
   }
+  async function createFile(filename, body) {
+    const boundary = "ideas-" + crypto.randomUUID();
+    const metadata = JSON.stringify({
+      name: filename,
+      parents: ["appDataFolder"],
+    });
+    const parts = [metadata, body].map(
+      (json) =>
+        "--" +
+        boundary +
+        "\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n" +
+        json +
+        "\r\n",
+    );
+    return request(
+      "https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart",
+      {
+        method: "POST",
+        headers: { "Content-Type": "multipart/related; boundary=" + boundary },
+        body: parts.join("") + "--" + boundary + "--\r\n",
+      },
+    );
+  }
+  async function validateDrive() {
+    const probe = crypto.randomUUID();
+    const payload = { prueba: probe, articulo: "Vaso de prueba", cantidad: 2 };
+    const sample = await createFile(
+      "prueba-conexion-" + probe + ".json",
+      JSON.stringify(payload),
+    );
+    if (!sample?.id) throw Error("Drive no confirmó la escritura.");
+    const url = base + "/" + encodeURIComponent(sample.id);
+    let verified = false;
+    try {
+      const read = await request(url + "?alt=media", { cache: "no-store" });
+      verified =
+        read?.prueba === probe &&
+        read.articulo === payload.articulo &&
+        read.cantidad === payload.cantidad;
+      if (!verified)
+        throw Error("Los datos leídos no coinciden con la prueba.");
+    } finally {
+      try {
+        await request(url, { method: "DELETE" });
+      } catch {
+        throw Error(
+          (verified
+            ? "Lectura y escritura correctas."
+            : "Lectura sin verificar.") +
+            " No se pudo retirar el archivo de prueba.",
+        );
+      }
+    }
+    note(
+      "Conexión validada. Drive guardó y devolvió los datos de prueba. Archivo temporal eliminado.",
+    );
+  }
   async function upload(automatic = false) {
     const body = JSON.stringify(app.current.data);
     const now = await recent();
@@ -197,24 +255,7 @@ export default function Drive({ app }) {
       throw Error(
         "La copia supera 4,8 MB. Exportá el respaldo manual desde Configuración.",
       );
-    const boundary = "ideas-" + crypto.randomUUID();
-    const metadata = JSON.stringify({ name, parents: ["appDataFolder"] });
-    const parts = [metadata, body].map(
-      (json) =>
-        "--" +
-        boundary +
-        "\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n" +
-        json +
-        "\r\n",
-    );
-    const uploaded = await request(
-      "https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart",
-      {
-        method: "POST",
-        headers: { "Content-Type": "multipart/related; boundary=" + boundary },
-        body: parts.join("") + "--" + boundary + "--\r\n",
-      },
-    );
+    const uploaded = await createFile(name, body);
     const latest = await recent();
     list(latest);
     if (!uploaded.id || latest[0]?.id !== uploaded.id) {
@@ -254,7 +295,8 @@ export default function Drive({ app }) {
         Usá la misma cuenta y el mismo ID de cliente web en ambos dispositivos.
         Traé la última versión antes de trabajar y subí los cambios al terminar.
         Las copias quedan en el espacio privado de la app. No se combinan
-        automáticamente.
+        automáticamente. Validar conexión crea, lee y elimina solo un archivo
+        ficticio.
       </p>
       {location.protocol !== "https:" &&
       !["localhost", "127.0.0.1"].includes(location.hostname) ? (
@@ -334,6 +376,13 @@ export default function Drive({ app }) {
               <>
                 <button
                   className="btn yellowbtn"
+                  disabled={busy}
+                  onClick={() => run(validateDrive)}
+                >
+                  Validar conexión
+                </button>
+                <button
+                  className="btn secondary"
                   disabled={busy}
                   onClick={() => run(() => upload())}
                 >

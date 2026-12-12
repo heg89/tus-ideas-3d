@@ -25,10 +25,19 @@ def test_app():
             if req.method == 'POST':
                 assert 'multipart/related' in req.headers['content-type']
                 obj = json.loads(req.post_data.split('\r\n\r\n')[-1].split('\r\n--')[0])
+                if 'prueba' in obj:
+                    assert set(obj)=={'prueba','articulo','cantidad'}
+                    snapshots['probe']=obj
+                    route.fulfill(json={'id':'probe'})
+                    return
                 key = str(len(versions)+1)
                 snapshots[key] = obj
                 versions.insert(0, dict(id=key, size=100, createdTime='2026-12-01T12:00:00Z'))
                 route.fulfill(json={'id': key})
+            elif req.method=='DELETE':
+                assert req.url.endswith('/probe')
+                del snapshots['probe']
+                route.fulfill(status=204)
             elif 'alt=media' in req.url:
                 route.fulfill(json=snapshots[req.url.split('?')[0].split('/')[-1]])
             else:
@@ -70,6 +79,9 @@ def test_app():
         p.fill('#driveHint','prueba@example.test')
         click('Preparar conexión')
         click('Conectar con Google')
+        click('Validar conexión')
+        p.get_by_text('Conexión validada.',exact=False).wait_for()
+        assert not snapshots and not versions
         click('Subir versión local')
         p.get_by_text('Versión guardada en Drive.').wait_for()
         assert snapshots['1']['budgets'][0]['client']=='Prueba'

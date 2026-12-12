@@ -1,3 +1,4 @@
+import { Transfer } from "./Transfer.jsx";
 import React from "react";
 import { CatalogCards, History } from "./Lists.jsx";
 export const titles = {
@@ -141,6 +142,7 @@ export function Clients({ app, view }) {
       id="clients"
       className={view === "clients" ? "view active" : "view"}
     >
+      <Transfer app={app} section="clients" />
       <div className="grid">
         <div className="card span-6">
           <div className="row between">
@@ -200,6 +202,7 @@ export function Catalog({ app, view }) {
       id="catalog"
       className={view === "catalog" ? "view active" : "view"}
     >
+      <Transfer app={app} section="models" />
       <div className="card">
         <div className="row between">
           <div>
@@ -357,6 +360,7 @@ export function Budgets({ app, view }) {
       id="budgets"
       className={view === "budgets" ? "view active" : "view"}
     >
+      <Transfer app={app} section="budgets" />
       <div className="grid">
         <div className="card span-12">
           <div className="section-title">
@@ -546,6 +550,7 @@ export function Inventory({ app, view }) {
       id="inventory"
       className={view === "inventory" ? "view active" : "view"}
     >
+      <Transfer app={app} section="stock" />
       <div className="grid">
         <div className="card span-5">
           <details id="newStock">
@@ -653,6 +658,7 @@ export function Inventory({ app, view }) {
 export function Orders({ app, view }) {
   return (
     <section id="orders" className={view === "orders" ? "view active" : "view"}>
+      <Transfer app={app} section="orders" />
       <div className="card">
         <h2>Pedidos confirmados</h2>
         <div className="muted" style={{ marginBottom: "14px" }}>
@@ -673,6 +679,7 @@ export function Settings({ app, view }) {
       id="settings"
       className={view === "settings" ? "view active" : "view"}
     >
+      <Transfer app={app} section="settings" />
       <div className="grid">
         <div className="card span-6">
           <h2>Datos del emprendimiento</h2>
@@ -771,12 +778,10 @@ export function Settings({ app, view }) {
           </button>
         </div>
         <div className="card span-6">
-          <h2>Datos y sincronización</h2>
+          <h2>Copia completa</h2>
           <p className="muted">
-            Esta versión guarda la información en el almacenamiento local de
-            este navegador. Para compartir los mismos datos entre PC y celular,
-            la próxima etapa será conectar una base de datos online con acceso
-            seguro.
+            Para trasladar todas las secciones juntas, exportá una copia
+            completa. Importarla reemplaza los datos de este navegador.
           </p>
           <div className="actions">
             <button

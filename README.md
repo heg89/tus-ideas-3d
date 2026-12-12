@@ -29,3 +29,9 @@ Después de compilar instalá Playwright para Python y Chromium con `python -m p
 Con Node 22.12 o superior, ejecutá `npm ci` y `npm run build:pwa`. Publicá solo el contenido de dist en un origen HTTPS dedicado. Abrí la dirección con conexión en cada equipo, esperá que termine de cargar e instalá desde el menú del navegador. Con el sitio ya cargado se puede trabajar sin conexión. Para recibir actualizaciones cerrá todas las ventanas de la app y volvé a abrir con Internet. Probá la caché con `python tests/offline.py` después de compilar la PWA.
 
 Para abrir directamente desde el disco, generá el HTML portátil con `npm run build`. Cada dirección tiene su propia base de datos. Exportá antes de cambiar de dirección o desinstalar. La instalación no agrega autenticación al sitio.
+
+### Copias por sección
+
+En Clientes, Catálogo, Presupuestos, Inventario, Producción y Configuración usá Exportar y enviá el JSON por un medio privado. En el equipo de destino abrí la misma sección y seleccioná Importar. Revisá el resumen antes de confirmar. Los registros coincidentes se actualizan y se conservan los demás. Configuración reemplaza los ajustes del negocio. Se exportan los datos guardados, no los borradores.
+
+Importá Inventario antes de Producción para conservar las existencias. Los pedidos recalculan reservas y agregan materiales faltantes con stock cero. No descuentan nuevamente el consumo de pedidos terminados. Los presupuestos y pedidos se vinculan por identificador. Para una migración completa usá la copia general en Configuración.

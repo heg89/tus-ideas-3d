@@ -36,6 +36,7 @@ def test_app():
         click('Calcular costo')
         p.locator('#calcResult button').first.click()
         p.fill('.mat-name', 'Azul')
+        click('Guardar en catálogo')
         click('Guardar presupuesto')
         for label in ['PDF', 'Generar recibo X']:
             with p.expect_download() as out:
@@ -56,6 +57,51 @@ def test_app():
                                              buffer=json.dumps(obj).encode()))
         nav('budgets')
         p.locator('#budgetHistory', has_text='Restaurado').wait_for()
+        click('Confirmar pedido')
+        files = {}
+        sections = dict(clients='clients', catalog='models', inventory='stock',
+                        budgets='budgets', orders='orders', settings='settings')
+        for tab, key in sections.items():
+            nav(tab)
+            with p.expect_download() as part:
+                p.locator('#'+tab+' .section-transfer button').last.click()
+            files[key] = part.value.path().read_bytes()
+            assert json.loads(files[key])['records'], key
+        source = p
+        p = browser.new_page(viewport={'width':390,'height':844})
+        p.set_default_timeout(3500)
+        p.route(url, lambda r: r.fulfill(body=html, content_type='text/html'))
+        p.on('pageerror',lambda e:errors.append(str(e)))
+        messages=[]
+        def accept(dialog):
+            messages.append(dialog.message)
+            dialog.accept()
+        p.on('dialog',accept)
+        p.goto(url)
+        nav('clients')
+        clickfile=lambda key,payload:p.set_input_files('#transfer-'+key,dict(name='datos.json',mimeType='application/json',buffer=payload))
+        clickfile('clients',files['models'])
+        p.wait_for_timeout(100)
+        assert any('no corresponde' in m for m in messages),messages
+        p.fill('#aClient','Local')
+        click('Guardar cliente')
+        for tab,key in list(sections.items())+[('orders','orders')]:
+            nav(tab)
+            clickfile(key,files[key])
+            try:
+                p.locator('#'+tab+' .section-transfer').get_by_text('Importación completada.').wait_for()
+            except Exception:
+                print(tab,messages,errors)
+                raise
+            p.reload()
+        nav('settings')
+        with p.expect_download() as saved:
+            click('Exportar copia de seguridad')
+        restored = json.loads(saved.value.path().read_text())
+        assert len(restored['clients'])==2
+        assert len(restored['orders'])==len(restored['budgets'])==len(restored['models'])==1
+        assert restored['stock'][0]['reserved']==140
+        assert restored['budgets'][0]['status']=='Pedido confirmado'
         p.set_viewport_size({'width':390,'height':844})
         for tab in 'home calculator catalog orders clients inventory settings budgets'.split():
             nav(tab)

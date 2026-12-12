@@ -1046,3 +1046,21 @@ input[readonly].rate,
     font-size: 15px;
   }
 }
+.section-transfer {
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  margin: 0 0 14px;
+  gap: 8px;
+}
+.section-transfer small:empty {
+  display: none;
+}
+@media (max-width: 580px) {
+  .section-transfer button {
+    flex: 1;
+    padding: 9px 5px;
+  }
+  .section-transfer small {
+    width: 100%;
+  }
+}

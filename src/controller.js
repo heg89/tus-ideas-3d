@@ -1749,6 +1749,24 @@ export function attach(db, navigate, refresh) {
     }
     location.reload();
   }
+  async function applyTransfer(next, section) {
+    await db.save(next);
+    data = next;
+    editingModel = null;
+    cancelWipe();
+    if (section === "clients") {
+      fillPerson("a");
+      $("findClient").value = "";
+      refreshChip();
+    }
+    if (section === "models") {
+      $("catForm").hidden = true;
+      $("catSearch").value = "";
+    }
+    if (section === "settings" || section === "stock") syncSettings();
+    $("modelList").replaceChildren();
+    renderAll();
+  }
   function exportData() {
     let blob = new Blob([JSON.stringify(data, null, 2)], {
         type: "application/json",
@@ -1911,6 +1929,8 @@ export function attach(db, navigate, refresh) {
     editProduct,
     estimate,
     exportData,
+    modelKey,
+    applyTransfer,
     fillPerson,
     importData,
     loadModel,

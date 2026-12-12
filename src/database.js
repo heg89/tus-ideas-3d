@@ -94,7 +94,10 @@ export async function openDatabase(report) {
       )
       .finally(() => {
         pending--;
-        if (!pending) report(failed ? "error" : "saved");
+        if (!pending) {
+          report(failed ? "error" : "saved");
+          if (!failed) window.dispatchEvent(new Event("ideas-saved"));
+        }
       });
     queue.catch(() => {});
     return queue;
@@ -120,19 +123,19 @@ export async function openDatabase(report) {
   return {
     data,
     save,
-    clientId: () =>
+    preference: (key) =>
       new Promise((resolve, reject) => {
         const req = db
           .transaction("collections")
           .objectStore("collections")
-          .get("oauthClient");
+          .get(key);
         req.onsuccess = () => resolve(req.result || "");
         req.onerror = () => reject(req.error);
       }),
-    setClientId: (id) =>
+    setPreference: (key, id) =>
       new Promise((resolve, reject) => {
         const tx = db.transaction("collections", "readwrite");
-        tx.objectStore("collections").put(id, "oauthClient");
+        tx.objectStore("collections").put(id, key);
         tx.oncomplete = resolve;
         tx.onabort = () => reject(tx.error);
       }),

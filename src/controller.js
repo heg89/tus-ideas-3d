@@ -1263,7 +1263,7 @@ export function attach(db, navigate, refresh) {
       w = spool(s),
       [n, r] = parts(s, s.qty),
       free = +(s.qty - s.reserved).toFixed(6);
-    return `<div class="item stock-card"><div class="stock-heading"><b>${escapeHtml(g && s.brand && s.base ? s.base : s.name)}</b><span class="subtle">${g ? w + " g por rollo · " + money(kgPrice(s.name)) + "/kg" : s.type === "Adicional" ? (Number.isFinite(s.unitCost) ? money(s.unitCost) + " / unidad" : "Precio pendiente") : escapeHtml(s.type)}</span></div>
+    return `<div class="item stock-card"><div class="stock-heading"><b>${escapeHtml(g && s.brand && s.base ? s.base : s.name)}</b><span class="subtle">${g ? w + " g por rollo" : s.type === "Adicional" ? (Number.isFinite(s.unitCost) ? money(s.unitCost) + " / unidad" : "Precio pendiente") : escapeHtml(s.type)}</span></div>
  <div class="stock-amounts">${[
    ["En stock", s.qty],
    ["Reservado", s.reserved],
@@ -1274,11 +1274,12 @@ export function attach(db, navigate, refresh) {
        `<div class="span-4"><div class="subtle">${label}</div><strong class="${i === 2 ? (free < 0 ? "red" : "green") : ""}">${stockLabel(s, q)}</strong></div>`,
    )
    .join("")}</div>
- <details><summary>${g ? "Ajustar marca, stock y precio" : s.type === "Adicional" ? "Ajustar stock y precio" : "Ajustar stock"}</summary>
+ <details><summary>${s.type === "Adicional" ? "Ajustar stock y precio" : "Ajustar stock"}</summary>
  <form onsubmit="event.preventDefault();adjustStock('${s.id}',this)">
  <div class="grid"><div class="field span-4"><label>${g ? "Rollos completos" : "Unidades"}</label><input name="count" type="number" min="0" required value="${g ? n : s.qty}"></div>
  ${s.type === "Adicional" ? `<div class="field span-6"><label>Precio por unidad ($)</label><input type="number" name="unitCost" min="0" step="0.01" value="${Number.isFinite(s.unitCost) ? s.unitCost : ""}"></div>` : ""}
- ${g ? `<div class="field span-4"><label>Marca</label><input list="brandNames" name="brand" value="${escapeHtml(s.brand || "")}"></div><div class="field span-4"><label>Precio ($/kg)</label><input type="number" name="kgPrice" ${s.sharedKg ? "readonly" : ""} min="0" step="0.01" placeholder="General · ${data.settings.kg}" value="${Number.isFinite(s.kgPrice) ? s.kgPrice : ""}"></div><div class="field span-4"><label>Gramos por rollo</label><input type="number" name="weight" required min="1" value="${w}"></div><div class="field span-4"><label>Gramos sueltos</label><input name="rest" type="number" step="any" min="0" required value="${r}"></div>` : ""}</div>
+ ${g && !brandKey(s.brand) ? `<div class="field span-4"><label>Marca</label><input list="brandNames" name="brand" value="${escapeHtml(s.brand || "")}"></div><div class="field span-4"><label>Precio ($/kg)</label><input type="number" name="kgPrice" ${s.sharedKg ? "readonly" : ""} min="0" step="0.01" placeholder="General · ${data.settings.kg}" value="${Number.isFinite(s.kgPrice) ? s.kgPrice : ""}"></div>` : ""}
+ ${g ? `<div class="field span-4"><label>Gramos por rollo</label><input type="number" name="weight" required min="1" value="${w}"></div><div class="field span-4"><label>Gramos sueltos</label><input name="rest" type="number" step="any" min="0" required value="${r}"></div>` : ""}</div>
  <div class="row between"><button class="btn small">Guardar cambios</button><button type="button" class="btn danger small" onclick="removeStock('${s.id}')">Eliminar material</button></div></form></details></div>`;
   }
   function adjustStock(id, form) {
@@ -1288,7 +1289,7 @@ export function attach(db, navigate, refresh) {
       q = +f.count.value * w + Number(f.rest?.value || 0);
     if (!Number.isFinite(q) || q < 0 || w < 1)
       return alert("Revisá las cantidades.");
-    if (s.unit === "g") {
+    if (s.unit === "g" && f.brand) {
       const brand = f.brand.value.trim(),
         base = s.base || s.name,
         next = filamentName(base, brand),

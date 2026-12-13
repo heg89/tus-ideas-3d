@@ -134,10 +134,23 @@ def test_app():
         nav('inventory')
         p.click('#stockTable > .stock-group:first-child > summary')
         brands.first.click()
-        assert p.locator('.stock-brand[open] input[name=kgPrice][readonly]').count()==3
-        assert p.locator('.stock-brand[open] input[name=kgPrice]').evaluate_all('els=>els.every(x=>x.value==="32100")')
-        assert p.locator('.stock-brand:not([open]) input[name=kgPrice]').evaluate_all('els=>els.every(x=>x.value!=="32100")')
         cards = p.locator('.stock-brand[open] .stock-card')
+        assert not cards.locator('input[name=brand],input[name=kgPrice]').count()
+        assert all('/kg' not in heading for heading in cards.locator('.stock-heading').all_text_contents())
+        cards.first.locator('summary').click()
+        cards.first.locator('input[name=count]').fill('4')
+        cards.first.get_by_text('Guardar cambios').click()
+        nav('settings')
+        with p.expect_download() as saved:
+            click('Exportar copia de seguridad')
+        stock = json.loads(saved.value.path().read_text())['stock']
+        alfa = [s for s in stock if (s.get('brand') or '').lower()=='alfa']
+        assert len(alfa)==3 and all(s['kgPrice']==32100 for s in alfa)
+        assert next(s for s in alfa if s['base']=='Blanco')['qty']==4000
+        assert all(s.get('kgPrice')!=32100 for s in stock if s not in alfa)
+        nav('inventory')
+        p.click('#stockTable > .stock-group:first-child > summary')
+        brands.first.click()
         for width in [390, 1366]:
             p.set_viewport_size({'width':width,'height':900})
             assert cards.count()==3

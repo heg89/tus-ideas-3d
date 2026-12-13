@@ -1064,3 +1064,19 @@ input[readonly].rate,
     width: 100%;
   }
 }
+.account-bar {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 18px;
+  padding-bottom: 12px;
+  color: var(--muted);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.account-bar strong {
+  color: var(--yellow);
+}

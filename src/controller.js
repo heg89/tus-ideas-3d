@@ -660,12 +660,21 @@ export function attach(db, navigate, refresh) {
     }
     if (!box.children.length) box.textContent = "Sin coincidencias";
   }
-  document.addEventListener("pointerdown", (e) => {
-    if (!e.target.closest(".model-picker")) $("modelList").replaceChildren();
-  });
-  document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape") $("modelList").replaceChildren();
-  });
+  const events = new AbortController();
+  document.addEventListener(
+    "pointerdown",
+    (e) => {
+      if (!e.target.closest(".model-picker")) $("modelList").replaceChildren();
+    },
+    { signal: events.signal },
+  );
+  document.addEventListener(
+    "keydown",
+    (e) => {
+      if (e.key === "Escape") $("modelList").replaceChildren();
+    },
+    { signal: events.signal },
+  );
   function newInsert(btn, focus = true) {
     const line = btn.closest(".budget-line");
 
@@ -1716,6 +1725,9 @@ export function attach(db, navigate, refresh) {
     exportData();
     wipeSnapshot = JSON.stringify(data);
     $("wipeInfo").textContent =
+      (db.cloud
+        ? "Este cambio también se enviará a los demás dispositivos. "
+        : "") +
       "Se eliminarán " +
       data.budgets.length +
       " presupuestos y " +
@@ -1930,6 +1942,17 @@ export function attach(db, navigate, refresh) {
     estimate,
     exportData,
     modelKey,
+    dispose() {
+      events.abort();
+    },
+    receiveCloud(next) {
+      data = next;
+      editingModel = null;
+      $("catForm").hidden = true;
+      cancelWipe();
+      syncSettings();
+      renderAll();
+    },
     applyTransfer,
     fillPerson,
     importData,

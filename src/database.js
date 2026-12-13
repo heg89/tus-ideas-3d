@@ -18,9 +18,9 @@ const initial = () => ({
   settings: {},
   usedCodes: [],
 });
-export async function openDatabase(report) {
+export async function openDatabase(report, uid = "") {
   const db = await new Promise((resolve, reject) => {
-    const r = indexedDB.open(name, 1);
+    const r = indexedDB.open(uid ? name + "-firebase-" + uid : name, 1);
     r.onupgradeneeded = () => r.result.createObjectStore("collections");
     r.onsuccess = () => resolve(r.result);
     r.onerror = () => reject(r.error);
@@ -50,7 +50,7 @@ export async function openDatabase(report) {
   });
   version = values.revision || 0;
   delete values.revision;
-  function write(snapshot) {
+  function write(snapshot, remoteId) {
     return new Promise((resolve, reject) => {
       const tx = db.transaction("collections", "readwrite"),
         store = tx.objectStore("collections");
@@ -64,6 +64,8 @@ export async function openDatabase(report) {
           if (snapshot[key] !== last[key])
             store.put(JSON.parse(snapshot[key]), key);
         store.put(version + 1, "revision");
+        if (remoteId)
+          store.put({ base: remoteId, version: version + 1 }, "sync");
       };
       tx.oncomplete = () => {
         version++;
@@ -102,16 +104,17 @@ export async function openDatabase(report) {
     queue.catch(() => {});
     return queue;
   }
-  window.addEventListener("beforeunload", (e) => {
+  const warn = (e) => {
     if (pending || failed) {
       e.preventDefault();
       e.returnValue = true;
     }
-  });
+  };
+  window.addEventListener("beforeunload", warn);
   const data = initial();
   if (version) Object.assign(data, values);
   else {
-    const old = localStorage.getItem("tusIdeas3d");
+    const old = !uid && localStorage.getItem("tusIdeas3d");
     if (old) {
       const obj = JSON.parse(old);
       if (!["stock", "budgets", "orders"].every((k) => Array.isArray(obj[k])))
@@ -120,7 +123,49 @@ export async function openDatabase(report) {
     }
     await save(data);
   }
-  return {
+  const local = {
+    cloud: !!uid,
+    close() {
+      window.removeEventListener("beforeunload", warn);
+      queue.finally(() => db.close()).catch(() => {});
+    },
+    async readSync() {
+      await queue;
+      const meta = await local.preference("sync");
+      await queue;
+      return {
+        base: meta?.base || "",
+        dirty: version !== (meta?.version || 1),
+        version,
+        data: Object.fromEntries(
+          sections.map((k) => [
+            k,
+            JSON.parse(last[k] || JSON.stringify(data[k])),
+          ]),
+        ),
+      };
+    },
+    async accept(next, id, expected) {
+      if (pending || version !== expected) throw Error("conflict");
+      queue = write(
+        Object.fromEntries(sections.map((k) => [k, JSON.stringify(next[k])])),
+        id,
+      );
+      await queue;
+    },
+    async ack(base, v) {
+      await new Promise((resolve, reject) => {
+        const tx = db.transaction("collections", "readwrite"),
+          store = tx.objectStore("collections"),
+          r = store.get("sync");
+        r.onsuccess = () => {
+          if ((r.result?.version || 0) <= v)
+            store.put({ base, version: v }, "sync");
+        };
+        tx.oncomplete = resolve;
+        tx.onabort = () => reject(tx.error);
+      });
+    },
     data,
     save,
     preference: (key) =>
@@ -141,4 +186,5 @@ export async function openDatabase(report) {
       }),
     reset: () => save(initial()),
   };
+  return local;
 }

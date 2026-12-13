@@ -35,3 +35,11 @@ Para abrir directamente desde el disco, generá el HTML portátil con `npm run b
 En Clientes, Catálogo, Presupuestos, Inventario, Producción y Configuración usá Exportar y enviá el JSON por un medio privado. En el equipo de destino abrí la misma sección y seleccioná Importar. Revisá el resumen antes de confirmar. Los registros coincidentes se actualizan y se conservan los demás. Configuración reemplaza los ajustes del negocio. Se exportan los datos guardados, no los borradores.
 
 Importá Inventario antes de Producción para conservar las existencias. Los pedidos recalculan reservas y agregan materiales faltantes con stock cero. No descuentan nuevamente el consumo de pedidos terminados. Los presupuestos y pedidos se vinculan por identificador. Para una migración completa usá la copia general en Configuración.
+
+## Cuenta de Google y Firestore
+
+La app conserva el modo local de cada navegador. Con Google usa una base local independiente por UID y sincroniza con la colección talleres/{uid}/datos. Para la primera migración exportá la copia completa en modo local, iniciá sesión en el dispositivo principal y, solo cuando indique nube vacía, importá esa copia. Esperá el estado Sincronizado antes de abrir el otro dispositivo con la misma cuenta. Cerrar sesión vuelve a la base local original. Usá dispositivos de confianza porque la caché del navegador persiste.
+
+Antes de habilitar el uso real, restringí las reglas de Firestore a la identidad autorizada con correo verificado, proveedor Google y UID coincidente con la ruta. No habilites acceso público. Las credenciales administrativas nunca forman parte de la aplicación.
+
+Cada revisión comparte una transacción para mantener los pedidos y reservas consistentes. Se envían los fragmentos modificados. Si dos equipos modifican la misma revisión, exportá los cambios pendientes, recuperá la nube y conciliá los datos. No hay fusión automática. Un cambio grande como una importación masiva puede superar el límite de transacción. Usá las copias por sección en ese caso. Para probar el protocolo con un servidor simulado ejecutá `node tests/cloud.mjs`.

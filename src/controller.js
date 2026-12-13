@@ -1331,30 +1331,33 @@ export function attach(db, navigate, refresh) {
       .join("");
     const el = $("stockTable");
     el.className = data.stock.length ? "" : "empty";
-    el.innerHTML = [
-      ["Filamento", "Filamentos"],
-      ["Adicional", "Adicionales"],
-      ["Embalaje", "Embalajes"],
-      ["Otro", "Otros"],
-    ]
-      .map(([key, title]) => {
-        const rows = data.stock.filter(
-          (s) => (s.unit === "g" ? "Filamento" : s.type) === key,
-        );
-        return (
-          '<details class="stock-group"><summary>' +
-          title +
-          " · " +
-          rows.length +
-          "</summary>" +
-          ((key === "Filamento"
-            ? filamentGroups(rows)
-            : rows.map(stockCard).join("")) ||
-            '<p class="subtle">Sin materiales</p>') +
-          "</details>"
-        );
-      })
-      .join("");
+    const materials = data.stock.filter(
+      (s) => s.unit === "g" || s.type === "Filamento",
+    );
+    el.innerHTML =
+      `<h3>Filamentos · ${materials.length}</h3>` +
+      (filamentGroups(materials) || '<p class="subtle">Sin filamentos</p>') +
+      [
+        ["Adicional", "Adicionales"],
+        ["Embalaje", "Embalajes"],
+        ["Otro", "Otros"],
+      ]
+        .map(([key, title]) => {
+          const rows = data.stock.filter(
+            (s) => (s.unit === "g" ? "Filamento" : s.type) === key,
+          );
+          return (
+            '<details class="stock-group"><summary>' +
+            title +
+            " · " +
+            rows.length +
+            "</summary>" +
+            (rows.map(stockCard).join("") ||
+              '<p class="subtle">Sin materiales</p>') +
+            "</details>"
+          );
+        })
+        .join("");
     $("buyList").innerHTML =
       data.stock
         .filter((s) => s.reserved - s.qty > 1e-8)

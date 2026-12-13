@@ -114,8 +114,7 @@ def test_app():
             p.fill('#sQty','1')
             p.click('#newStock button')
         assert not p.locator('#inventory details[open]').count()
-        p.click('#stockTable .stock-group:first-child > summary')
-        brands = p.locator('.stock-brand > summary')
+        brands = p.locator('#stockTable > .stock-brand > summary:visible')
         assert brands.all_text_contents() == ['Alfa · 2','Zeta · 1','Sin marca · 1'], brands.all_text_contents()
         brands.first.click()
         assert p.locator('.stock-brand .item:visible').count()==2

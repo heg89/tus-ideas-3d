@@ -911,6 +911,30 @@ summary {
   .stock-heading { flex-direction: column; }
   .stock-amounts > .span-4 { font-size: 13px; }
 }
+#stockTable .stock-brand .stock-card {
+  margin-top: 9px;
+  padding: 9px 12px 4px;
+  border-radius: 14px;
+}
+.stock-brand .stock-heading {
+  flex-direction: row;
+  gap: 0 8px;
+}
+.stock-brand .stock-heading b {
+  font-size: 16px;
+}
+.stock-brand .stock-amounts {
+  margin: 7px 0;
+}
+.stock-brand .stock-card > details {
+  padding-top: 0;
+}
+.stock-brand .stock-card > details > summary {
+  padding: 6px 0;
+}
+.stock-brand .stock-card > details[open] {
+  padding-bottom: 8px;
+}
 #stockTable .stock-brand {
   margin: 8px 0;
 }

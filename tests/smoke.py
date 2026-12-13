@@ -106,6 +106,21 @@ def test_app():
         for tab in 'home calculator catalog orders clients inventory settings budgets'.split():
             nav(tab)
             print(tab,p.evaluate('document.documentElement.scrollWidth'))
+        nav('inventory')
+        for color, brand in [('Negro','Zeta'), ('Rojo','Alfa'), ('Blanco','alfa')]:
+            p.click('#newStock summary')
+            p.fill('#sName',color)
+            p.fill('#sBrand',brand)
+            p.fill('#sQty','1')
+            p.click('#newStock button')
+        assert not p.locator('#inventory details[open]').count()
+        p.click('#stockTable .stock-group:first-child > summary')
+        brands = p.locator('.stock-brand > summary')
+        assert brands.all_text_contents() == ['Alfa · 2','Zeta · 1','Sin marca · 1'], brands.all_text_contents()
+        brands.first.click()
+        assert p.locator('.stock-brand .item:visible').count()==2
+        assert p.locator('.stock-brand .item:visible b').first.inner_text().startswith('Blanco')
+        assert p.evaluate('document.documentElement.scrollWidth') <= 390
         assert not errors, errors
         browser.close()
 

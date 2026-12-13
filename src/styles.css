@@ -866,6 +866,17 @@ summary {
 #catMsg {
   margin-top: 10px;
 }
+#stockTable .stock-brand {
+  margin: 8px 0;
+}
+#stockTable .stock-brand > summary {
+  background: #ffffff08;
+  border: 1px solid #41414d;
+  border-radius: 10px;
+  padding: 12px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
 #stockTable .stock-group {
   border-top: 1px solid #41414d;
   padding: 12px 0;

@@ -1273,6 +1273,33 @@ export function attach(db, navigate, refresh) {
     syncExtras();
     persist();
   }
+  function filamentGroups(rows) {
+    const groups = new Map();
+    for (const item of rows) {
+      const name = String(item.brand || "")
+        .trim()
+        .replace(/\s+/g, " ");
+      const key = name.toLocaleLowerCase("es-AR");
+      if (!groups.has(key)) groups.set(key, { name, items: [] });
+      groups.get(key).items.push(item);
+    }
+    const compare = new Intl.Collator("es-AR", {
+      sensitivity: "base",
+      numeric: true,
+    }).compare;
+    return [...groups.values()]
+      .sort(
+        (a, b) => Number(!a.name) - Number(!b.name) || compare(a.name, b.name),
+      )
+      .map(
+        ({ name, items }) =>
+          `<details class="stock-brand"><summary>${escapeHtml(name || "Sin marca")} · ${items.length}</summary>${items
+            .sort((a, b) => compare(a.name, b.name))
+            .map(stockCard)
+            .join("")}</details>`,
+      )
+      .join("");
+  }
   function renderStock() {
     document
       .querySelectorAll("#inventory details")
@@ -1320,7 +1347,9 @@ export function attach(db, navigate, refresh) {
           " · " +
           rows.length +
           "</summary>" +
-          (rows.map(stockCard).join("") ||
+          ((key === "Filamento"
+            ? filamentGroups(rows)
+            : rows.map(stockCard).join("")) ||
             '<p class="subtle">Sin materiales</p>') +
           "</details>"
         );

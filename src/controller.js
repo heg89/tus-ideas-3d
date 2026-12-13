@@ -1144,6 +1144,62 @@ export function attach(db, navigate, refresh) {
       ? "Rollos completos (unidades)"
       : "Cantidad física (unidades)";
   }
+  function brandKey(value) {
+    return String(value || "")
+      .trim()
+      .replace(/\s+/g, " ")
+      .toLocaleLowerCase("es-AR");
+  }
+  function sharedPrice(brand) {
+    const key = brandKey(brand);
+    if (!key) return null;
+    return (
+      data.stock.find(
+        (x) => x.unit === "g" && x.sharedKg && brandKey(x.brand) === key,
+      )?.kgPrice ?? null
+    );
+  }
+  function updateBrandInput() {
+    const field = $("sKg");
+    const price = sharedPrice($("sBrand").value);
+    if (price !== null || field.readOnly) field.value = price ?? "";
+    field.readOnly = price !== null;
+    $("priceHint").textContent =
+      price !== null
+        ? "Precio de la marca. Podés cambiarlo desde Filamentos."
+        : "Dejá el precio vacío para usar el valor general de Configuración.";
+  }
+  function priceForm(name, items) {
+    if (!name) return "";
+    const rates = new Set(items.map((x) => x.kgPrice ?? data.settings.kg));
+    const value = rates.size === 1 ? [...rates][0] : "";
+    return `<form class="item" data-brand="${escapeHtml(name)}" onsubmit="event.preventDefault();setBrandPrice(this)">
+    <label class="field">Precio de la marca ($/kg)
+    <input type="number" name="rate" min="0" step="0.01" required value="${escapeHtml(String(value))}" placeholder="Precios distintos"></label>
+    <p class="subtle">Se aplica a todos los colores actuales y nuevos de esta marca.</p>
+    <button class="btn small" type="submit">Aplicar a toda la marca</button></form>`;
+  }
+  function setBrandPrice(form) {
+    const brand = form.dataset.brand;
+    const rate = form.elements.rate.valueAsNumber;
+    if (!Number.isFinite(rate) || rate < 0 || !brand) return;
+    const items = data.stock.filter(
+      (x) => x.unit === "g" && brandKey(x.brand) === brandKey(brand),
+    );
+    if (
+      !items.length ||
+      !confirm(
+        `¿Aplicar ${money(rate)}/kg a todos los filamentos de ${brand} (${items.length})? Se reemplazarán sus precios individuales.`,
+      )
+    )
+      return;
+    for (const item of items)
+      Object.assign(item, { kgPrice: rate, sharedKg: true });
+    syncFilamentFields();
+    persist();
+    $("stockMsg").textContent =
+      brand + " · " + items.length + " actualizados a " + money(rate) + "/kg";
+  }
   function addStock() {
     const base = $("sName").value.trim(),
       type = $("sType").value,
@@ -1183,7 +1239,8 @@ export function attach(db, navigate, refresh) {
       type,
       base,
       brand,
-      kgPrice: kg,
+      kgPrice: sharedPrice(brand) ?? kg,
+      sharedKg: sharedPrice(brand) !== null,
       unitCost,
       unit: g ? "g" : "u",
       qty: +(count * w + r).toFixed(6),
@@ -1221,7 +1278,7 @@ export function attach(db, navigate, refresh) {
  <form onsubmit="event.preventDefault();adjustStock('${s.id}',this)">
  <div class="grid"><div class="field span-4"><label>${g ? "Rollos completos" : "Unidades"}</label><input name="count" type="number" min="0" required value="${g ? n : s.qty}"></div>
  ${s.type === "Adicional" ? `<div class="field span-6"><label>Precio por unidad ($)</label><input type="number" name="unitCost" min="0" step="0.01" value="${Number.isFinite(s.unitCost) ? s.unitCost : ""}"></div>` : ""}
- ${g ? `<div class="field span-4"><label>Marca</label><input list="brandNames" name="brand" value="${escapeHtml(s.brand || "")}"></div><div class="field span-4"><label>Precio ($/kg)</label><input type="number" name="kgPrice" min="0" step="0.01" placeholder="General · ${data.settings.kg}" value="${Number.isFinite(s.kgPrice) ? s.kgPrice : ""}"></div><div class="field span-4"><label>Gramos por rollo</label><input type="number" name="weight" required min="1" value="${w}"></div><div class="field span-4"><label>Gramos sueltos</label><input name="rest" type="number" step="any" min="0" required value="${r}"></div>` : ""}</div>
+ ${g ? `<div class="field span-4"><label>Marca</label><input list="brandNames" name="brand" value="${escapeHtml(s.brand || "")}"></div><div class="field span-4"><label>Precio ($/kg)</label><input type="number" name="kgPrice" ${s.sharedKg ? "readonly" : ""} min="0" step="0.01" placeholder="General · ${data.settings.kg}" value="${Number.isFinite(s.kgPrice) ? s.kgPrice : ""}"></div><div class="field span-4"><label>Gramos por rollo</label><input type="number" name="weight" required min="1" value="${w}"></div><div class="field span-4"><label>Gramos sueltos</label><input name="rest" type="number" step="any" min="0" required value="${r}"></div>` : ""}</div>
  <div class="row between"><button class="btn small">Guardar cambios</button><button type="button" class="btn danger small" onclick="removeStock('${s.id}')">Eliminar material</button></div></form></details></div>`;
   }
   function adjustStock(id, form) {
@@ -1262,7 +1319,10 @@ export function attach(db, navigate, refresh) {
         name: next,
         brand,
         base,
-        kgPrice: f.kgPrice.value === "" ? null : +f.kgPrice.value,
+        sharedKg: sharedPrice(brand) !== null,
+        kgPrice:
+          sharedPrice(brand) ??
+          (f.kgPrice.value === "" ? null : +f.kgPrice.value),
       });
     }
     $("stockMsg").textContent = "Actualizado · " + s.name;
@@ -1279,7 +1339,7 @@ export function attach(db, navigate, refresh) {
       const name = String(item.brand || "")
         .trim()
         .replace(/\s+/g, " ");
-      const key = name.toLocaleLowerCase("es-AR");
+      const key = brandKey(name);
       if (!groups.has(key)) groups.set(key, { name, items: [] });
       groups.get(key).items.push(item);
     }
@@ -1293,7 +1353,7 @@ export function attach(db, navigate, refresh) {
       )
       .map(
         ({ name, items }) =>
-          `<details class="stock-brand"><summary>${escapeHtml(name || "Sin marca")} · ${items.length}</summary>${items
+          `<details class="stock-brand"><summary>${escapeHtml(name || "Sin marca")} · ${items.length}</summary>${priceForm(name, items)}${items
             .sort((a, b) => compare(a.name, b.name))
             .map(stockCard)
             .join("")}</details>`,
@@ -1319,6 +1379,8 @@ export function attach(db, navigate, refresh) {
         (b) => new Option(b, b),
       ),
     );
+    $("sBrand").oninput = updateBrandInput;
+    updateBrandInput();
     $("sKg").placeholder = "General · " + money(data.settings.kg);
 
     $("extras").innerHTML = data.stock
@@ -1335,8 +1397,9 @@ export function attach(db, navigate, refresh) {
       (s) => s.unit === "g" || s.type === "Filamento",
     );
     el.innerHTML =
-      `<h3>Filamentos · ${materials.length}</h3>` +
+      `<details class="stock-group"><summary>Filamentos · ${materials.length}</summary>` +
       (filamentGroups(materials) || '<p class="subtle">Sin filamentos</p>') +
+      "</details>" +
       [
         ["Adicional", "Adicionales"],
         ["Embalaje", "Embalajes"],
@@ -1938,6 +2001,7 @@ export function attach(db, navigate, refresh) {
   Object.assign(window, {
     addMaterial,
     adjustStock,
+    setBrandPrice,
     changeTracking,
     deleteOrderRecord,
     finishOrder,

@@ -114,12 +114,29 @@ def test_app():
             p.fill('#sQty','1')
             p.click('#newStock button')
         assert not p.locator('#inventory details[open]').count()
-        brands = p.locator('#stockTable > .stock-brand > summary:visible')
+        p.click('#stockTable > .stock-group:first-child > summary')
+        brands = p.locator('.stock-brand > summary:visible')
         assert brands.all_text_contents() == ['Alfa · 2','Zeta · 1','Sin marca · 1'], brands.all_text_contents()
         brands.first.click()
-        assert p.locator('.stock-brand .item:visible').count()==2
-        assert p.locator('.stock-brand .item:visible b').first.inner_text().startswith('Blanco')
+        assert p.locator('.stock-brand div.item:visible').count()==2
+        assert p.locator('.stock-brand div.item:visible b').first.inner_text().startswith('Blanco')
         assert p.evaluate('document.documentElement.scrollWidth') <= 390
+        p.fill('.stock-brand input[name=rate]:visible','32100')
+        click('Aplicar a toda la marca')
+        assert not p.locator('#inventory details[open]').count()
+        p.click('#newStock summary')
+        p.fill('#sName','Verde')
+        p.fill('#sBrand','ALFA')
+        assert p.input_value('#sKg')=='32100'
+        p.fill('#sQty','1')
+        p.click('#newStock button')
+        p.reload()
+        nav('inventory')
+        p.click('#stockTable > .stock-group:first-child > summary')
+        brands.first.click()
+        assert p.locator('.stock-brand[open] input[name=kgPrice][readonly]').count()==3
+        assert p.locator('.stock-brand[open] input[name=kgPrice]').evaluate_all('els=>els.every(x=>x.value==="32100")')
+        assert p.locator('.stock-brand:not([open]) input[name=kgPrice]').evaluate_all('els=>els.every(x=>x.value!=="32100")')
         assert not errors, errors
         browser.close()
 

@@ -603,7 +603,7 @@ export function Inventory({ app, view }) {
               <div className="field">
                 <label>Precio de esta variante ($/kg)</label>
                 <input id="sKg" type="number" min="0" step="0.01" />
-                <small className="subtle">
+                <small id="priceHint" className="subtle">
                   Dejá el precio vacío para usar el valor general de
                   Configuración.
                 </small>

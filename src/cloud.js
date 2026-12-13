@@ -36,7 +36,7 @@ export function logout() {
 }
 export function connect(user, local, status, receive) {
   const db = getFirestore(app);
-  const files = collection(db, "talleres", user.uid, "datos");
+  const files = collection(db, "talleres", "principal", "datos");
   const head = doc(files, "revision");
   return synchronize(local, status, receive, {
     listen(next, fail) {

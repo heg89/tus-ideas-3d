@@ -98,3 +98,22 @@ await flush();
 assert.equal(decode(db).clients.length, 3);
 a.stop();
 console.log("Transferencia, partición de fotos, desconexión y conflictos OK");
+const blocked = device();
+blocked.stop();
+const states = [];
+const stop = synchronize(
+  {},
+  (s) => states.push(s),
+  () => {},
+  {
+    listen(next, fail) {
+      fail({ code: "permission-denied" });
+      return () => {};
+    },
+  },
+);
+window.dispatchEvent(new Event("offline"));
+window.dispatchEvent(new Event("online"));
+window.dispatchEvent(new Event("ideas-saved"));
+assert.equal(states.at(-1), "denied");
+stop();

@@ -42,7 +42,8 @@ export function decode(files) {
   return result;
 }
 export function synchronize(local, status, receive, remote) {
-  let running = false,
+  let denied = false,
+    running = false,
     closed = false,
     latest,
     waiting = false,
@@ -53,11 +54,13 @@ export function synchronize(local, status, receive, remote) {
     if (e.message === "conflict") {
       conflict = true;
       status("conflict");
-    } else if (e.code === "permission-denied") status("denied");
-    else status(offline ? "offline" : "failed");
+    } else if (e.code === "permission-denied") {
+      denied = true;
+      status("denied");
+    } else status(offline ? "offline" : "failed");
   }
   async function update() {
-    if (closed || conflict) return;
+    if (closed || conflict || denied) return;
     if (offline) {
       status("offline");
       return;
@@ -116,10 +119,12 @@ export function synchronize(local, status, receive, remote) {
       update();
     },
     off = () => {
+      if (denied || conflict) return;
       offline = true;
       status("offline");
     };
   const saved = () => {
+    if (denied || conflict) return;
     if (!latest) status(offline ? "offline" : "waiting");
     update();
   };

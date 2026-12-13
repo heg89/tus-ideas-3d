@@ -194,7 +194,12 @@ function App({ db, status, user }) {
       <main className="main">
         <div className="account-bar">
           <div>
-            <strong>{user ? user.email : "Modo local"}</strong>
+            <strong>
+              {user ? user.email : "Modo local"}
+              {user && ["synced", "empty", "sending"].includes(state)
+                ? " · Administrador"
+                : ""}
+            </strong>
             <div role="status">
               {problem ||
                 (user

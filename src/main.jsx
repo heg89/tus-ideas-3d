@@ -284,7 +284,12 @@ function App({ db, status, user }) {
             Orders,
             Settings,
           ].map((Screen) => (
-            <Screen key={Screen.name} app={app} view={view} />
+            <Screen
+              cloud={{ user, db, state }}
+              key={Screen.name}
+              app={app}
+              view={view}
+            />
           ))}
           <Options />
         </div>

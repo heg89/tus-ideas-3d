@@ -92,7 +92,7 @@ export function synchronize(local, status, receive, remote) {
           if (key !== "revision" && !desired.has(key)) changes.set(key, null);
         if (changes.size) {
           const id = crypto.randomUUID();
-          await remote.commit(base, id, changes);
+          await remote.commit(base, id, changes, snapshot, data);
           await local.ack(id, version);
           if (latest === snapshot || latest.get("revision")?.id === id) {
             latest = new Map(

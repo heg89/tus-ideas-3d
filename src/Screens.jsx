@@ -1,3 +1,4 @@
+import { History as VersionHistory } from "./History.jsx";
 import { Transfer } from "./Transfer.jsx";
 import React from "react";
 import { CatalogCards, History } from "./Lists.jsx";
@@ -673,13 +674,14 @@ export function Orders({ app, view }) {
     </section>
   );
 }
-export function Settings({ app, view }) {
+export function Settings({ app, view, cloud }) {
   return (
     <section
       id="settings"
       className={view === "settings" ? "view active" : "view"}
     >
       <Transfer app={app} section="settings" />
+      {view === "settings" && <VersionHistory {...cloud} />}
       <div className="grid">
         <div className="card span-6">
           <h2>Datos del emprendimiento</h2>
@@ -781,7 +783,8 @@ export function Settings({ app, view }) {
           <h2>Copia completa</h2>
           <p className="muted">
             Para trasladar todas las secciones juntas, exportá una copia
-            completa. Importarla reemplaza los datos de este navegador.
+            completa. Importarla reemplaza los datos actuales y, si iniciaste
+            sesión, los del taller compartido.
           </p>
           <div className="actions">
             <button

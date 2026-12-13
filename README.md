@@ -40,6 +40,12 @@ Importá Inventario antes de Producción para conservar las existencias. Los ped
 
 La app conserva el modo local de cada navegador. Con Google usa una base local independiente por UID y sincroniza con la colección talleres/principal/datos. Para la primera migración exportá la copia completa en modo local, iniciá sesión en el dispositivo principal y, solo cuando indique nube vacía, importá esa copia. Esperá el estado Sincronizado antes de abrir el otro dispositivo con cualquiera de las dos cuentas autorizadas. Cerrar sesión vuelve a la base local original. Usá dispositivos de confianza porque la caché del navegador persiste.
 
-Antes de habilitar el uso real, restringí las reglas de Firestore a las dos cuentas administradoras con correo verificado y proveedor Google únicamente dentro de talleres/principal/datos. No habilites acceso público. Las credenciales administrativas nunca forman parte de la aplicación.
+Antes de habilitar el uso real, restringí las reglas de Firestore a las dos cuentas administradoras con correo verificado y proveedor Google únicamente en datos, historial y copias dentro de talleres/principal. No habilites acceso público. Las credenciales administrativas nunca forman parte de la aplicación.
 
 Cada revisión comparte una transacción para mantener los pedidos y reservas consistentes. Se envían los fragmentos modificados. Si dos equipos modifican la misma revisión, exportá los cambios pendientes, recuperá la nube y conciliá los datos. No hay fusión automática. Un cambio grande como una importación masiva puede superar el límite de transacción. Usá las copias por sección en ese caso. Para probar el protocolo con un servidor simulado ejecutá `node tests/cloud.mjs`.
+
+## Historial y recuperación
+
+Configuración muestra hasta 30 movimientos sincronizados. Las reglas de historial deben permitir a los administradores leer, crear y actualizar, validando author contra el correo autenticado y at contra request.time. Las colecciones datos y copias requieren lectura y escritura de esos administradores. Publicá las reglas antes de actualizar la app.
+
+Cada transacción registra la versión previa, reutiliza bloques SHA-256 y retira los que dejan de tener referencias. La primera carga de una nube vacía solo registra el movimiento. La restauración reemplaza todo el taller y conserva a su vez el estado previo. Los cambios offline pueden agruparse al sincronizarse. El historial vive en el mismo proyecto, por lo que conviene exportar periódicamente un JSON externo. Probá la rotación con `node tests/history.mjs`.

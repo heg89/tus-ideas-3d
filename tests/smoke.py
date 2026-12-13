@@ -137,6 +137,12 @@ def test_app():
         assert p.locator('.stock-brand[open] input[name=kgPrice][readonly]').count()==3
         assert p.locator('.stock-brand[open] input[name=kgPrice]').evaluate_all('els=>els.every(x=>x.value==="32100")')
         assert p.locator('.stock-brand:not([open]) input[name=kgPrice]').evaluate_all('els=>els.every(x=>x.value!=="32100")')
+        cards = p.locator('.stock-brand[open] .stock-card')
+        for width in [390, 1366]:
+            p.set_viewport_size({'width':width,'height':900})
+            assert cards.count()==3
+            assert cards.evaluate_all('els=>els.every((e,i)=>parseFloat(getComputedStyle(e).borderRadius)>0 && (!i || e.getBoundingClientRect().top>els[i-1].getBoundingClientRect().bottom))')
+            assert p.evaluate('document.documentElement.scrollWidth') <= width
         assert not errors, errors
         browser.close()
 

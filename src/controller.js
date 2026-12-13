@@ -1263,8 +1263,8 @@ export function attach(db, navigate, refresh) {
       w = spool(s),
       [n, r] = parts(s, s.qty),
       free = +(s.qty - s.reserved).toFixed(6);
-    return `<div class="item"><div class="row between"><b>${escapeHtml(s.name)}</b><span class="subtle">${g ? w + " g por rollo · " + money(kgPrice(s.name)) + "/kg" : s.type === "Adicional" ? (Number.isFinite(s.unitCost) ? money(s.unitCost) + " / unidad" : "Precio pendiente") : escapeHtml(s.type)}</span></div>
- <div class="grid" style="margin:12px 0">${[
+    return `<div class="item stock-card"><div class="stock-heading"><b>${escapeHtml(g && s.brand && s.base ? s.base : s.name)}</b><span class="subtle">${g ? w + " g por rollo · " + money(kgPrice(s.name)) + "/kg" : s.type === "Adicional" ? (Number.isFinite(s.unitCost) ? money(s.unitCost) + " / unidad" : "Precio pendiente") : escapeHtml(s.type)}</span></div>
+ <div class="stock-amounts">${[
    ["En stock", s.qty],
    ["Reservado", s.reserved],
    ["Disponible", Math.max(0, free)],

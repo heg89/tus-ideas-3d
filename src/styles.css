@@ -78,6 +78,22 @@ button {
   display: grid;
   gap: 7px;
 }
+.nav-main {
+  display: contents;
+}
+.nav [data-view="settings"] {
+  order: 1;
+}
+#nav-extras:not([hidden]) {
+  display: grid;
+  margin-left: 18px;
+  padding-left: 6px;
+  border-left: 1px solid var(--line);
+}
+#nav-extras button {
+  font-size: 0.9rem;
+  padding: 9px 10px;
+}
 .nav button {
   background: transparent;
   color: var(--muted);
@@ -424,6 +440,23 @@ td input {
     height: 43px;
   }
   .nav {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  #nav-extras:not([hidden]) {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    grid-template-columns: repeat(3, 1fr);
+    background: #202028;
+    border-radius: 11px;
+  }
+  #nav-extras button {
+    padding: 10px 2px;
+    font-size: clamp(12px, 3.4vw, 14px);
+    text-align: center;
+  }
+  .nav-main {
+    gap: 7px;
     display: flex;
     overflow: auto;
     padding-bottom: 2px;

@@ -10,7 +10,7 @@ export const titles = {
     "Calculadora de costos",
     "Estimá cuánto cuesta fabricar y cuánto cobrar.",
   ],
-  budgets: ["Presupuestos", "Armá cotizaciones y prepará pedidos."],
+  budgets: ["Presupuestar", "Armá cotizaciones y prepará pedidos."],
   inventory: ["Inventario", "Controlá materiales, reservas y compras."],
   orders: ["Producción", "Seguí el avance de cada pedido confirmado."],
   settings: ["Configuración", "Ajustes generales y copias de seguridad."],

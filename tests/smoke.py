@@ -19,7 +19,12 @@ def test_app():
         p.goto(url)
 
         def nav(key):
+            if key in ('inventory', 'catalog', 'clients'):
+                assert p.locator('#nav-extras').is_hidden()
+                p.get_by_role('button', name='Agregados').click()
+                assert p.locator('#nav-extras button').count() == 3
             p.click('[data-view='+key+']')
+            assert p.locator('#nav-extras').is_hidden()
 
         def click(label):
             p.get_by_role('button', name=label, exact=True).first.click()

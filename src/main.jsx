@@ -24,13 +24,55 @@ import { openDatabase } from "./database.js";
 const links = {
   home: "⌂　Resumen",
   calculator: "▦　Calculadora",
-  clients: "◎　Clientes",
-  catalog: "▧　Catálogo",
-  budgets: "▤　Presupuestos",
-  inventory: "◈　Inventario",
+  budgets: "▤　Presupuestar",
   orders: "☷　Producción",
-  settings: "⚙　Configuración",
 };
+const extras = {
+  inventory: "◈　Inventario",
+  catalog: "▧　Catálogo",
+  clients: "◎　Clientes",
+};
+
+function Navigation({ view, onNavigate }) {
+  const [expanded, setExpanded] = useState(false);
+  const inExtras = Object.hasOwn(extras, view);
+  function link([key, label]) {
+    return (
+      <button
+        key={key}
+        data-view={key}
+        aria-current={view === key ? "page" : undefined}
+        className={view === key ? "active" : ""}
+        onClick={() => {
+          setExpanded(false);
+          onNavigate(key);
+        }}
+      >
+        {label}
+      </button>
+    );
+  }
+  return (
+    <nav className="nav" aria-label="Principal">
+      <div className="nav-main">
+        {Object.entries(links).map(link)}
+        <button
+          aria-expanded={expanded}
+          aria-controls="nav-extras"
+          className={inExtras && !expanded ? "active" : ""}
+          onClick={() => setExpanded(!expanded)}
+        >
+          <span aria-hidden="true">{expanded ? "▾" : "▸"}　</span>Agregados
+        </button>
+        {link(["settings", "⚙　Configuración"])}
+      </div>
+      <div id="nav-extras" hidden={!expanded}>
+        {Object.entries(extras).map(link)}
+      </div>
+    </nav>
+  );
+}
+
 function Home({ api }) {
   if (!api) return null;
   const { budgets, orders, stock } = api.data;
@@ -173,18 +215,7 @@ function App({ db, status, user }) {
             <small>GESTIÓN 3D</small>
           </div>
         </div>
-        <nav className="nav">
-          {Object.entries(links).map(([key, label]) => (
-            <button
-              key={key}
-              data-view={key}
-              className={view === key ? "active" : ""}
-              onClick={() => app.current.showView(key)}
-            >
-              {label}
-            </button>
-          ))}
-        </nav>
+        <Navigation view={view} onNavigate={(key) => app.current.showView(key)} />
         <div className="side-note">
           Tus Ideas 3D · Panel de gestión
           <br />

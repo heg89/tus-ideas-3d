@@ -81,13 +81,16 @@ def test_app():
             p.fill('input[name=transfer]',f'{total-100.25-due:.2f}')
             badge=p.locator('output .order-due')
             assert badge.inner_text().startswith('Resta')
-            assert badge.evaluate('e=>getComputedStyle(e).backgroundColor')=='rgb(255, 255, 255)'
-            assert badge.evaluate('e=>getComputedStyle(e).color')=='rgb(194, 27, 44)'
+            assert badge.evaluate('e=>getComputedStyle(e).backgroundColor')=='rgba(255, 94, 94, 0.1)'
+            assert badge.evaluate('e=>getComputedStyle(e).color')=='rgb(255, 146, 146)'
+            assert badge.evaluate('e=>getComputedStyle(e).borderTopColor')=='rgb(255, 170, 170)'
+            assert badge.bounding_box()['height']<32
         click('Completar por transferencia')
         assert p.locator('output .order-due.cleared').count()==1
         click('Guardar cobro')
         assert 'Pagado' in p.locator('.paystrip').inner_text()
-        assert p.locator('.paystrip > .order-due.cleared').evaluate('e=>getComputedStyle(e).backgroundColor')=='rgb(186, 245, 206)'
+        assert p.locator('.paystrip > .order-due.cleared').evaluate('e=>getComputedStyle(e).backgroundColor')=='rgba(64, 210, 138, 0.1)'
+        assert p.locator('.paystrip > .order-due.cleared').evaluate('e=>getComputedStyle(e).borderTopColor')=='rgb(151, 233, 190)'
         assert p.locator('#orderList > .prepaid').evaluate('e=>getComputedStyle(e).backgroundColor')=='rgba(34, 197, 113, 0.19)'
         files = {}
         sections = dict(clients='clients', catalog='models', inventory='stock',

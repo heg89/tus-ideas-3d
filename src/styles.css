@@ -655,18 +655,20 @@ summary {
 #orderList .order-due {
   display: inline-block;
   max-width: 100%;
-  padding: 7px 16px;
+  padding: 4px 11px;
+  border: 1px solid #ffaaaa;
   border-radius: 999px;
-  font-size: clamp(18px, 2vw, 21px);
-  line-height: 1.25;
-  font-weight: 800;
+  font-size: 16px;
+  line-height: 1.3;
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
-  color: #c21b2c;
-  background: white;
+  color: #ff9292;
+  background: rgb(255 94 94 / 10%);
 }
 #orderList .order-due.cleared {
-  color: #07532f;
-  background: #baf5ce;
+  color: #76dfa9;
+  border-color: #97e9be;
+  background: rgb(64 210 138 / 10%);
 }
 .order-payment output {
   display: flex;

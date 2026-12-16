@@ -646,13 +646,33 @@ summary {
 #orderList > .waiting .subtle {
   color: #ffe6bc;
 }
-#orderList > .item.prepaid {
-  background: #152f4c;
-  border: 2px solid #76b9ff;
-  --mark: #a9d7ff;
-}
-#orderList > .settled {
+#orderList > .item.prepaid,
+#orderList > .item.settled {
+  background: rgb(34 197 113 / 19%);
+  border: 2px solid rgb(84 214 154 / 65%);
   --mark: #87f4c2;
+}
+#orderList .order-due {
+  display: inline-block;
+  max-width: 100%;
+  padding: 7px 16px;
+  border-radius: 999px;
+  font-size: clamp(18px, 2vw, 21px);
+  line-height: 1.25;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  color: #c21b2c;
+  background: white;
+}
+#orderList .order-due.cleared {
+  color: #07532f;
+  background: #baf5ce;
+}
+.order-payment output {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 .orderBadge {
   display: inline-block;

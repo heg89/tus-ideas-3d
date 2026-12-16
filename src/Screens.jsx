@@ -664,7 +664,7 @@ export function Orders({ app, view }) {
         <h2>Pedidos confirmados</h2>
         <div className="muted" style={{ marginBottom: "14px" }}>
           Registrá la seña o el pago del pedido en efectivo, por transferencia o
-          combinando ambos. Cerrar la producción mantiene el saldo pendiente.
+          combinando ambos. Cerrar la producción conserva lo que resta cobrar.
         </div>
         <div id="orderList" className="empty">
           Todavía no hay pedidos confirmados.

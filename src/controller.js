@@ -1526,6 +1526,9 @@ export function attach(db, navigate, refresh) {
     persist();
     showView("orders");
   }
+  function dueBadge(due) {
+    return `<strong class="order-due${due === 0 ? " cleared" : ""}">Resta ${money(due / 100)}</strong>`;
+  }
   function paySummary(o) {
     const { cash, transfer, unknown, total, received, due } = orderBalance(o);
     const state = !total
@@ -1540,7 +1543,7 @@ export function attach(db, navigate, refresh) {
     return `<div class="paystrip"><div><b class="${due ? "yellow" : "green"}">${state}</b>
       <div>Total ${money(total / 100)} · Cobrado ${money(received / 100)}</div>
       <div class="subtle">Efectivo ${money(cash / 100)} · Transferencia ${money(transfer / 100)}${unknown ? " · Sin especificar " + money(unknown / 100) : ""}</div></div>
-      <b>Saldo ${money(due / 100)}</b>
+      ${dueBadge(due)}
       ${
         total
           ? `<details class="order-payment"><summary>${received ? "Editar cobro" : "Registrar seña o pago"}</summary>
@@ -1568,9 +1571,9 @@ export function attach(db, navigate, refresh) {
     const sum = cash + transfer + unknown;
     const due = orderBalance(form.order).total - sum;
     const invalid = !form.checkValidity() || due < 0;
-    form.querySelector("output").textContent = invalid
+    form.querySelector("output").innerHTML = invalid
       ? "Revisá los importes. El cobro no puede superar el total."
-      : `Cobrado ${money(sum / 100)} · Saldo ${money(due / 100)}`;
+      : `Cobrado ${money(sum / 100)} ${dueBadge(due)}`;
     form.querySelector('[type="submit"]').disabled = invalid;
   }
   function completePayment(form, key) {

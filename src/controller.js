@@ -1,3 +1,4 @@
+import { orderBalance } from "./payments.js";
 import { makePDF } from "./pdf.js";
 export function attach(db, navigate, refresh) {
   const $ = (id) => document.getElementById(id);
@@ -903,7 +904,6 @@ export function attach(db, navigate, refresh) {
     $("bClient").value = "";
     $("bDate").value = new Date().toLocaleDateString("sv-SE");
     $("bNotes").value = "";
-    addBudgetLine();
     updateBudgetTotal();
   }
   function nextQuoteCode() {
@@ -1513,8 +1513,7 @@ export function attach(db, navigate, refresh) {
       lines: b.lines.map((l) => ({
         ...l,
         productType: typeOfLine(l),
-        paid: false,
-        depositCents: 0,
+
         done: 0,
         finished: false,
       })),
@@ -1527,120 +1526,97 @@ export function attach(db, navigate, refresh) {
     persist();
     showView("orders");
   }
-  function balance(l) {
-    const total =
-      Math.max(0, Math.round((l.qty * l.price + Number.EPSILON) * 100)) || 0;
-    const deposit = Math.min(
-      total,
-      Math.max(0, Math.round(l.depositCents || 0)),
-    );
-    const paid = !!l.paid || (deposit === total && total > 0);
-    const received = paid ? total : deposit;
-    return { total, deposit, paid, received, due: total - received };
-  }
   function paySummary(o) {
-    const rows = o.lines.map(balance);
-    const sum = (k) => rows.reduce((a, r) => a + r[k], 0);
-    const total = sum("total"),
-      due = sum("due"),
-      received = sum("received");
+    const { cash, transfer, unknown, total, received, due } = orderBalance(o);
     const state = !total
       ? "Sin importe"
       : !due
         ? "Pagado"
         : received
-          ? "Pago parcial"
-          : o.lines.every((l) => l.paid === undefined)
-            ? "Sin cobros registrados"
-            : "Pendiente de pago";
-    return `<div class="paystrip"><div><b class="${due ? "yellow" : "green"}">${state}</b><div class="subtle">Total ${money(total / 100)} · Cobrado ${money(received / 100)}</div></div><b>Saldo ${money(due / 100)}</b>${due ? `<button class="btn yellowbtn small" onclick="payOrder('${o.id}')">Marcar pedido pagado</button>` : ""}</div>`;
+          ? "Señado"
+          : "Pendiente de pago";
+    const field = (key, label, value) =>
+      `<label>${label} ($)<input name="${key}" type="number" min="0" max="${total / 100}" step="0.01" inputmode="decimal" placeholder="0" value="${value ? value / 100 : ""}"></label>`;
+    return `<div class="paystrip"><div><b class="${due ? "yellow" : "green"}">${state}</b>
+      <div>Total ${money(total / 100)} · Cobrado ${money(received / 100)}</div>
+      <div class="subtle">Efectivo ${money(cash / 100)} · Transferencia ${money(transfer / 100)}${unknown ? " · Sin especificar " + money(unknown / 100) : ""}</div></div>
+      <b>Saldo ${money(due / 100)}</b>
+      ${
+        total
+          ? `<details class="order-payment"><summary>${received ? "Editar cobro" : "Registrar seña o pago"}</summary>
+      <p class="subtle">Ingresá los totales acumulados del pedido, incluida la seña. Podés combinar ambos medios.</p>
+      <form oninput="previewPayment(this)" onsubmit="event.preventDefault();savePayment(this)">
+      ${field("cash", "Efectivo", cash)}${field("transfer", "Transferencia", transfer)}${unknown ? field("unknown", "Sin especificar", unknown) : ""}
+      <div class="actions"><button type="button" class="btn secondary small" onclick="completePayment(this.form,'cash')">Completar en efectivo</button>
+      <button type="button" class="btn secondary small" onclick="completePayment(this.form,'transfer')">Completar por transferencia</button></div>
+      <output aria-live="polite"></output><button type="submit" class="btn small yellowbtn">Guardar cobro</button>
+      </form></details>`
+          : ""
+      }</div>`;
   }
-  function payOrder(id) {
-    const o = data.orders.find((x) => x.id === id);
-    const due = o.lines.reduce((v, l) => v + balance(l).due, 0);
+  function readPayment(form) {
+    const cents = (key) =>
+      Math.round(Number(form.elements[key]?.value || 0) * 100);
+    return {
+      cash: cents("cash"),
+      transfer: cents("transfer"),
+      unknown: cents("unknown"),
+    };
+  }
+  function previewPayment(form) {
+    const { cash, transfer, unknown } = readPayment(form);
+    const sum = cash + transfer + unknown;
+    const due = orderBalance(form.order).total - sum;
+    const invalid = !form.checkValidity() || due < 0;
+    form.querySelector("output").textContent = invalid
+      ? "Revisá los importes. El cobro no puede superar el total."
+      : `Cobrado ${money(sum / 100)} · Saldo ${money(due / 100)}`;
+    form.querySelector('[type="submit"]').disabled = invalid;
+  }
+  function completePayment(form, key) {
+    const p = readPayment(form);
+    const rest =
+      orderBalance(form.order).total - p.cash - p.transfer - p.unknown;
+    if (rest > 0) form.elements[key].value = (p[key] + rest) / 100;
+    previewPayment(form);
+  }
+  function savePayment(form) {
+    const o = form.order,
+      payment = readPayment(form);
+    const prev = orderBalance(o);
+    let next;
+    try {
+      next = orderBalance({ ...o, payment });
+    } catch (e) {
+      return alert(e.message);
+    }
     if (
-      !due ||
+      next.received < prev.received &&
       !confirm(
-        "¿Recibiste el saldo de " +
-          money(due / 100) +
-          " del pedido #" +
-          o.number +
-          "? Se marcarán como pagados todos los artículos con importe.",
+        "¿Reducir el cobro registrado de " +
+          money(prev.received / 100) +
+          " a " +
+          money(next.received / 100) +
+          "?",
       )
     )
       return;
-    o.lines.forEach((l) => {
-      if (balance(l).due) l.paid = true;
-    });
-    persist();
-  }
-  function payPanel(o, l) {
-    const { total, deposit, paid, due } = balance(l),
-      ids = "'" + o.id + "','" + l.id + "'";
-    if (!total) return '<div class="subtle">Artículo sin importe</div>';
-    return `<div class="paystrip"><div><b class="${paid ? "green" : "yellow"}">${paid ? "Pagado" : deposit ? "Señado" : l.paid === undefined ? "Sin cobros registrados" : "Pendiente de pago"}</b><div class="subtle">Subtotal ${money(total / 100)} · Seña ${money(deposit / 100)}</div></div><b>Saldo ${money(due / 100)}</b>
- ${paid ? "" : `<details><summary>${deposit ? "Editar seña" : "Registrar seña"}</summary><form onsubmit="event.preventDefault();saveDeposit(${ids},this)"><label>Seña total del artículo ($)<input required name="amount" type="number" step="0.01" min="0" max="${total / 100}" placeholder="0" value="${deposit ? deposit / 100 : ""}"></label><button class="btn small secondary">Guardar seña</button></form></details>`}
- <button class="btn small ${paid ? "secondary" : "yellowbtn"}" onclick="togglePaid(${ids})">${paid ? "Deshacer pago" : "Marcar pagado"}</button></div>`;
-  }
-  function saveDeposit(oid, lid, form) {
-    const l = data.orders
-      .find((o) => o.id === oid)
-      .lines.find((x) => x.id === lid);
-    const v = Math.round(form.elements.amount.valueAsNumber * 100),
-      total = balance(l).total;
-    if (!Number.isSafeInteger(v) || v < 0 || v > total)
-      return alert("Revisá el importe de la seña.");
-    if (v === total) {
-      if (
-        !confirm(
-          "La seña cubre todo el importe. ¿Marcar el artículo como pagado?",
-        )
-      )
-        return;
-      l.paid = true;
-    } else {
-      l.depositCents = v;
-      l.paid = false;
+    o.payment = payment;
+    for (const l of o.lines) {
+      delete l.paid;
+      delete l.depositCents;
     }
     persist();
   }
-  function togglePaid(oid, lid) {
-    const l = data.orders
-        .find((o) => o.id === oid)
-        .lines.find((x) => x.id === lid),
-      r = balance(l);
-    if (
-      !confirm(
-        r.paid
-          ? "¿Deshacer el pago de " +
-              l.name +
-              "? Se conservará la seña de " +
-              money(r.deposit / 100) +
-              "."
-          : "¿Recibiste " +
-              money(r.due / 100) +
-              " para completar el pago de " +
-              l.name +
-              "?",
-      )
-    )
-      return;
-    l.paid = !r.paid;
-    persist();
-  }
-
   function orderBadge(o) {
-    const amounts = o.lines.map(balance);
-    const paid =
-      amounts.some((a) => a.total > 0) && amounts.every((a) => a.due === 0);
+    const { total, due } = orderBalance(o);
+    const paid = total > 0 && !due;
     const closed = o.status === "Terminado";
     if (closed && paid) return ["settled", "✓ Terminado y cobrado"];
     if (closed)
       return [
         "waiting",
-        amounts.some((a) => a.total > 0)
-          ? "Terminado · Revisar cobro"
-          : "Terminado · Sin importe",
+        total > 0 ? "Terminado · Revisar cobro" : "Terminado · Sin importe",
       ];
     return paid
       ? ["prepaid", "Cobrado · En producción"]
@@ -1660,10 +1636,17 @@ export function attach(db, navigate, refresh) {
         let total = o.lines.reduce((s, l) => s + l.qty, 0),
           done = o.lines.reduce((s, l) => s + Math.min(l.done, l.qty), 0),
           pct = total ? Math.round((done / total) * 100) : 0;
-        return `<div class="item ${tone} ${o.status === "Terminado" ? "closed" : ""}"><div class="row between"><div><b>Pedido #${o.number} · ${escapeHtml(o.client || "Sin cliente")}</b><div class="subtle"><span class="orderBadge">${badge}</span> · ${pct}% de fabricación</div></div><div class="actions">${o.status !== "Terminado" ? `<button class="btn secondary small" onclick="finishOrder('${o.id}')">Cerrar pedido</button>` : ""}<button class="btn danger small" onclick="deleteOrderRecord('${o.id}')">Eliminar pedido</button><button class="btn secondary small" onclick="toggleOrder('${o.id}')">${o.open ? "Ocultar" : "Abrir seguimiento"}</button></div></div><div class="progress" style="margin:10px 0"><span style="width:${pct}%"></span></div>${paySummary(o)}${o.open ? o.lines.map((l) => `<div class="item ${l.finished ? "completed" : ""}"><div class="row between"><b class="item-name">${escapeHtml(l.name)} · ${l.qty} unidades</b><button class="btn ${l.finished ? "secondary" : "yellowbtn"} small" ${o.status === "Terminado" ? "disabled" : ""} onclick="toggleLine('${o.id}','${l.id}')">${l.finished ? "Reactivar línea" : "Marcar terminado"}</button></div>${trackingPanel(o, l)}${payPanel(o, l)}</div>`).join("") : '<div class="subtle" style="margin-top:10px">Seguimiento plegado.</div>'}</div>`;
+        return `<div class="item ${tone} ${o.status === "Terminado" ? "closed" : ""}"><div class="row between"><div><b>Pedido #${o.number} · ${escapeHtml(o.client || "Sin cliente")}</b><div class="subtle"><span class="orderBadge">${badge}</span> · ${pct}% de fabricación</div></div><div class="actions">${o.status !== "Terminado" ? `<button class="btn secondary small" onclick="finishOrder('${o.id}')">Cerrar pedido</button>` : ""}<button class="btn danger small" onclick="deleteOrderRecord('${o.id}')">Eliminar pedido</button><button class="btn secondary small" onclick="toggleOrder('${o.id}')">${o.open ? "Ocultar" : "Abrir seguimiento"}</button></div></div><div class="progress" style="margin:10px 0"><span style="width:${pct}%"></span></div>${paySummary(o)}${o.open ? o.lines.map((l) => `<div class="item ${l.finished ? "completed" : ""}"><div class="row between"><b class="item-name">${escapeHtml(l.name)} · ${l.qty} unidades</b><button class="btn ${l.finished ? "secondary" : "yellowbtn"} small" ${o.status === "Terminado" ? "disabled" : ""} onclick="toggleLine('${o.id}','${l.id}')">${l.finished ? "Reactivar línea" : "Marcar terminado"}</button></div>${trackingPanel(o, l)}</div>`).join("") : '<div class="subtle" style="margin-top:10px">Seguimiento plegado.</div>'}</div>`;
       })
       .join("");
-    el.querySelectorAll("input[type=number]:not([name=amount])").forEach(
+    Array.from(el.children).forEach((card, i) => {
+      const form = card.querySelector(".order-payment form");
+      if (form) {
+        form.order = data.orders[i];
+        previewPayment(form);
+      }
+    });
+    el.querySelectorAll("input[type=number]:not(.order-payment input)").forEach(
       (e) => {
         e.disabled = !!e.closest(".closed");
         e.parentElement.classList.toggle("ready", +e.value >= +e.max);
@@ -1719,7 +1702,7 @@ export function attach(db, navigate, refresh) {
         : "El stock actual se mantendrá."
       : "Se liberarán las reservas sin descontar stock físico.";
     const b = data.budgets.find((x) => x.id === o.budgetId);
-    const received = o.lines.reduce((sum, l) => sum + balance(l).received, 0);
+    const { received } = orderBalance(o);
     const warning = received
       ? "\n\nSe borrará el registro de cobros por " +
         money(received / 100) +
@@ -1913,6 +1896,7 @@ export function attach(db, navigate, refresh) {
           ].every((x) => /^[a-zA-Z0-9_-]+$/.test(x.id))
         )
           throw Error();
+        d.orders.forEach(orderBalance);
         if (!confirm("¿Reemplazar los datos actuales con esta copia?")) return;
         d.models ??= [];
         if (
@@ -1991,7 +1975,6 @@ export function attach(db, navigate, refresh) {
   }
   syncSettings();
   $("bDate").value = new Date().toLocaleDateString("sv-SE");
-  addBudgetLine();
   renderAll();
   $("calculator").addEventListener("input", () => {
     currentCalc = null;
@@ -2008,14 +1991,16 @@ export function attach(db, navigate, refresh) {
     finishOrder,
     foldLine,
     newInsert,
-    payOrder,
+    previewPayment,
+    completePayment,
+    savePayment,
     removeStock,
-    saveDeposit,
+
     saveModel,
     setCount,
     toggleLine,
     toggleOrder,
-    togglePaid,
+
     updateBudgetTotal,
     useCalcInBudget,
   });

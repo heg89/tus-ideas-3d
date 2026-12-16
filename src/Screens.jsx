@@ -663,9 +663,8 @@ export function Orders({ app, view }) {
       <div className="card">
         <h2>Pedidos confirmados</h2>
         <div className="muted" style={{ marginBottom: "14px" }}>
-          Abrí el seguimiento para registrar señas por artículo. Al entregar,
-          podés marcar todo el pedido como pagado. Cerrar la producción no
-          registra un cobro.
+          Registrá la seña o el pago del pedido en efectivo, por transferencia o
+          combinando ambos. Cerrar la producción mantiene el saldo pendiente.
         </div>
         <div id="orderList" className="empty">
           Todavía no hay pedidos confirmados.

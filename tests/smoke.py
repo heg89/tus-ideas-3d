@@ -27,6 +27,7 @@ def test_app():
         for tab in 'calculator clients catalog budgets inventory orders settings'.split():
             nav(tab)
             assert p.locator('#'+tab).is_visible()
+        assert p.locator('.budget-line').count()==0
         nav('clients')
         p.fill('#aClient', 'Prueba')
         click('Guardar y usar en presupuesto')
@@ -37,7 +38,11 @@ def test_app():
         p.locator('#calcResult button').first.click()
         p.fill('.mat-name', 'Azul')
         click('Guardar en catálogo')
+        click('＋ Agregar artículo')
+        p.locator('.line-name').last.fill('Llavero')
+        p.locator('.line-price').last.fill('2000')
         click('Guardar presupuesto')
+        assert p.locator('.budget-line').count()==0
         for label in ['PDF', 'Generar recibo X']:
             with p.expect_download() as out:
                 click(label)
@@ -58,6 +63,22 @@ def test_app():
         nav('budgets')
         p.locator('#budgetHistory', has_text='Restaurado').wait_for()
         click('Confirmar pedido')
+        click('Abrir seguimiento')
+        assert p.locator('.item-name').count()==2
+        assert p.locator('.paystrip').count()==1
+        p.click('.order-payment summary')
+        p.fill('input[name=cash]','100.25')
+        p.fill('input[name=transfer]','200')
+        click('Guardar cobro')
+        assert 'Señado' in p.locator('.paystrip').inner_text()
+        p.click('.order-payment summary')
+        assert p.input_value('input[name=cash]')=='100.25'
+        p.fill('input[name=transfer]','99999999')
+        assert p.locator('.order-payment button[type=submit]').is_disabled()
+        p.fill('input[name=transfer]','200')
+        click('Completar por transferencia')
+        click('Guardar cobro')
+        assert 'Pagado' in p.locator('.paystrip').inner_text()
         files = {}
         sections = dict(clients='clients', catalog='models', inventory='stock',
                         budgets='budgets', orders='orders', settings='settings')
@@ -100,6 +121,8 @@ def test_app():
         restored = json.loads(saved.value.path().read_text())
         assert len(restored['clients'])==2
         assert len(restored['orders'])==len(restored['budgets'])==len(restored['models'])==1
+        payment=restored['orders'][0]['payment']
+        assert payment['cash']==10025 and payment['transfer']>20000
         assert restored['stock'][0]['reserved']==140
         assert restored['budgets'][0]['status']=='Pedido confirmado'
         p.set_viewport_size({'width':390,'height':844})

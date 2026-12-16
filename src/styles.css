@@ -1160,3 +1160,22 @@ input[readonly].rate,
 .account-bar strong {
   color: var(--yellow);
 }
+.order-payment {
+  flex-basis: 100%;
+  min-width: 0;
+}
+.order-payment label {
+  flex: 1 1 135px;
+  font-size: 14px;
+}
+.order-payment .actions {
+  flex-basis: 100%;
+}
+.order-payment output {
+  flex: 1 1 200px;
+  font-weight: 600;
+}
+.paystrip .order-payment input {
+  width: 100%;
+  max-width: none;
+}

@@ -1,3 +1,4 @@
+import { orderBalance } from "./payments.js";
 export const titles = {
   clients: "Clientes",
   models: "Catálogo",
@@ -86,6 +87,7 @@ function validate(k, row) {
         check(l[key] == null || amount(l[key]));
     }
     if (k === "orders") {
+      orderBalance(row);
       check(
         validId(row.budgetId) &&
           Array.isArray(row.needs) &&

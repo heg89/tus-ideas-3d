@@ -164,7 +164,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         label("RECIBO X", 117, 31, 17, true, "left", "#111111");
         pair("Cotización", "#" + b.number, 117, 39, 75);
         pair(
-          "Fecha de emisión",
+          "Fecha de cotización",
           receipt.date.split("-").reverse().join("/"),
           117,
           46,
@@ -428,7 +428,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   } catch (e) {
     console.error(e);
     alert(
-      "El presupuesto está guardado. Volvé a descargarlo desde el historial cuando termine de cargar el logo.",
+      "No se pudo generar el PDF. Volvé a intentarlo cuando termine de cargar el logo.",
     );
   }
 }

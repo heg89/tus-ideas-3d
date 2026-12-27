@@ -46,7 +46,10 @@ def test_app():
         click('＋ Agregar artículo')
         p.locator('.line-name').last.fill('Llavero')
         p.locator('.line-price').last.fill('2000')
+        p.fill('#bDate', '2025-03-17')
+        estimate = p.locator('#budgetConsumption').text_content()
         click('Guardar presupuesto')
+        assert p.locator('#budgetHistory details > div').first.text_content() == estimate
         assert p.locator('.budget-line').count()==0
         for label in ['PDF', 'Generar recibo X']:
             with p.expect_download() as out:
@@ -54,6 +57,7 @@ def test_app():
             assert out.value.path().read_bytes().startswith(b'%PDF')
         p.reload()
         nav('budgets')
+        assert p.locator('#budgetHistory details > div').first.text_content() == estimate
         assert 'Prueba' in p.locator('#budgetHistory').inner_text()
         nav('settings')
         assert 'Google Drive' not in p.locator('#settings').inner_text()
@@ -106,6 +110,17 @@ def test_app():
                 p.locator('#'+tab+' .section-transfer button').last.click()
             files[key] = part.value.path().read_bytes()
             assert json.loads(files[key])['records'], key
+        assert 'Etapas opcionales' not in p.locator('#orderList').inner_text()
+        nav('budgets')
+        p.locator('#budgetHistory .danger').first.click()
+        p.reload()
+        nav('orders')
+        code = obj['budgets'][0]['number']
+        for label in ['PDF cotización', 'Recibo X']:
+            with p.expect_download() as doc:
+                click(label)
+            assert doc.value.suggested_filename.endswith(code + '.pdf')
+            assert doc.value.path().read_bytes().startswith(b'%PDF')
         source = p
         p = browser.new_page(viewport={'width':390,'height':844})
         p.set_default_timeout(3500)

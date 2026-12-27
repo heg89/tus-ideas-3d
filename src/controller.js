@@ -292,15 +292,6 @@ export function attach(db, navigate, refresh) {
     key: "Llavero",
     plain: "Sin agregados",
   };
-  const productionNames = {
-    done: "Unidades fabricadas",
-    front: "Logos delanteros",
-    back: "Logos traseros",
-    stage0: "Adicionales",
-    rings: "Argollas",
-    stage1: "Armado",
-    stage2: "Empaquetado",
-  };
   function typeOfLine(l) {
     if (Object.hasOwn(productTypes, l.productType)) return l.productType;
     if (/\bllaver(os?|itos?)\b/i.test(l.name)) return "key";
@@ -320,59 +311,22 @@ export function attach(db, navigate, refresh) {
       )
       .join("");
   }
-  function availableSteps(l) {
-    const t = typeOfLine(l);
-    return [
-      ...(t === "cup"
-        ? ["front", "back", "stage0"]
-        : t === "key"
-          ? ["rings"]
-          : []),
-      "stage1",
-      "stage2",
-    ];
-  }
-  function tracked(l) {
-    const t = typeOfLine(l);
-    return [
-      "done",
-      ...availableSteps(l).filter(
-        (k) => l.enabled?.[t]?.[k] ?? (t === "cup" || k === "rings" || !!l[k]),
-      ),
-    ];
-  }
-  function changeTracking(oid, lid, t, k, enabled) {
-    const o = data.orders.find((x) => x.id === oid),
-      l = o.lines.find((x) => x.id === lid);
+  function changeTracking(oid, lid, t) {
+    const o = data.orders.find((x) => x.id === oid);
     if (o.status === "Terminado" || !Object.hasOwn(productTypes, t)) return;
-    l.productType = t;
-    if (k && availableSteps(l).includes(k)) {
-      l.enabled ??= {};
-      l.enabled[t] ??= {};
-      l.enabled[t][k] = enabled;
-    }
-    l.finished = false;
+    o.lines.find((x) => x.id === lid).productType = t;
     persist();
   }
   function completeLine(l) {
     l.finished = true;
-    for (const k of tracked(l)) l[k] = l.qty;
+    l.done = l.qty;
   }
   function trackingPanel(o, l) {
     const t = typeOfLine(l),
-      steps = tracked(l),
       locked = o.status === "Terminado" ? "disabled" : "";
     const ids = "'" + o.id + "','" + l.id + "'";
     return `<div class="grid" style="margin-top:12px"><div class="field span-4"><label>Tipo de producto</label><select class="track-type" ${locked} onchange="changeTracking(${ids},this.value)">${typeOptions(t)}</select></div>
- <div class="span-8"><div class="subtle">Etapas opcionales</div><div class="row" style="flex-wrap:wrap;margin-top:8px">${availableSteps(
-   l,
- )
-   .map(
-     (k) =>
-       `<label style="display:flex;align-items:center;gap:5px"><input type="checkbox" style="width:16px;height:16px;accent-color:#ffd967" ${steps.includes(k) ? "checked" : ""} ${locked} onchange="changeTracking(${ids},'${t}','${k}',this.checked)">${productionNames[k]}</label>`,
-   )
-   .join("")}</div></div></div>
- <div class="grid" style="margin-top:12px">${steps.map((k) => `<div class="field span-4"><label>${productionNames[k]} · ${l[k] || 0}/${l.qty}</label><input type="number" min="0" max="${l.qty}" value="${l[k] || 0}" onchange="setCount(${ids},'${k}',this.value)"></div>`).join("")}</div>`;
+ <div class="field span-4"><label>Unidades fabricadas · ${l.done || 0}/${l.qty}</label><input type="number" min="0" max="${l.qty}" value="${l.done || 0}" onchange="setCount(${ids},'done',this.value)"></div></div>`;
   }
 
   let editingModel = null,
@@ -1026,23 +980,47 @@ export function attach(db, navigate, refresh) {
     if (!b) return;
     const c = data.clients.find((x) => x.id === b.customerId);
     const tax = customerTax(b.customer) || customerTax(c) || "";
-    const date =
-      b.receiptDate ||
-      new Date().toLocaleDateString("sv-SE", {
-        timeZone: "America/Argentina/Buenos_Aires",
-      });
-    if (
-      renderPrintable(b, {
-        date,
-        tax: b.receiptClientTax || tax,
-        issuer: b.receiptIssuerTax || data.settings.tax,
-      })
-    ) {
-      b.receiptDate = date;
-      b.receiptClientTax = b.receiptClientTax || tax;
-      b.receiptIssuerTax = b.receiptIssuerTax || data.settings.tax || "";
+    const receipt = {
+      date: b.date,
+      tax: b.receiptClientTax || tax,
+      issuer: b.receiptIssuerTax || data.settings.tax || "",
+    };
+    if (renderPrintable(b, receipt)) {
+      b.receiptClientTax = receipt.tax;
+      b.receiptIssuerTax = receipt.issuer;
+      b.receiptDate ||= receipt.date;
       db.save(data);
     }
+  }
+  function copyQuote(o, b) {
+    o.quoteDate ||= b.date;
+    o.notes ??= b.notes || "";
+    o.receiptClientTax ||= b.receiptClientTax || "";
+    o.receiptIssuerTax ||= b.receiptIssuerTax || "";
+  }
+  function printOrder(id, receipt = false) {
+    const o = data.orders.find((item) => item.id === id);
+    if (!o) return;
+    if (!o.quoteDate) {
+      const input = prompt("Falta la fecha original de la cotización #" + o.number +
+        ". Ingresala en formato DD/MM/AAAA. Se guardará en el pedido.");
+      if (!input) return;
+      const date = input.trim().split("/").reverse().join("-");
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !Number.isFinite(Date.parse(date)) ||
+          new Date(date).toISOString().slice(0, 10) !== date)
+        return alert("Fecha inválida. Usá DD/MM/AAAA.");
+      o.quoteDate = date;
+      db.save(data);
+    }
+    const quote = { ...o, date: o.quoteDate,
+      total: o.lines.reduce((sum, l) => sum + l.qty * l.price, 0) };
+    if (!receipt) return renderPrintable(quote);
+    const client = data.clients.find((c) => c.id === o.customerId);
+    return renderPrintable(quote, {
+      date: quote.date,
+      tax: o.receiptClientTax || customerTax(o.customer) || customerTax(client) || "",
+      issuer: o.receiptIssuerTax || data.settings.tax || "",
+    });
   }
   function renderPrintable(b, receipt = null) {
     return makePDF(b, receipt, data, money);
@@ -1521,6 +1499,7 @@ export function attach(db, navigate, refresh) {
       status: "En producción",
       created: new Date().toISOString(),
     };
+    copyQuote(order, b);
     data.orders.unshift(order);
     b.status = "Pedido confirmado";
     persist();
@@ -1639,7 +1618,7 @@ export function attach(db, navigate, refresh) {
         let total = o.lines.reduce((s, l) => s + l.qty, 0),
           done = o.lines.reduce((s, l) => s + Math.min(l.done, l.qty), 0),
           pct = total ? Math.round((done / total) * 100) : 0;
-        return `<div class="item ${tone} ${o.status === "Terminado" ? "closed" : ""}"><div class="row between"><div><b>Pedido #${o.number} · ${escapeHtml(o.client || "Sin cliente")}</b><div class="subtle"><span class="orderBadge">${badge}</span> · ${pct}% de fabricación</div></div><div class="actions">${o.status !== "Terminado" ? `<button class="btn secondary small" onclick="finishOrder('${o.id}')">Cerrar pedido</button>` : ""}<button class="btn danger small" onclick="deleteOrderRecord('${o.id}')">Eliminar pedido</button><button class="btn secondary small" onclick="toggleOrder('${o.id}')">${o.open ? "Ocultar" : "Abrir seguimiento"}</button></div></div><div class="progress" style="margin:10px 0"><span style="width:${pct}%"></span></div>${paySummary(o)}${o.open ? o.lines.map((l) => `<div class="item ${l.finished ? "completed" : ""}"><div class="row between"><b class="item-name">${escapeHtml(l.name)} · ${l.qty} unidades</b><button class="btn ${l.finished ? "secondary" : "yellowbtn"} small" ${o.status === "Terminado" ? "disabled" : ""} onclick="toggleLine('${o.id}','${l.id}')">${l.finished ? "Reactivar línea" : "Marcar terminado"}</button></div>${trackingPanel(o, l)}</div>`).join("") : '<div class="subtle" style="margin-top:10px">Seguimiento plegado.</div>'}</div>`;
+        return `<div class="item ${tone} ${o.status === "Terminado" ? "closed" : ""}"><div class="row between"><div><b>Pedido #${o.number} · ${escapeHtml(o.client || "Sin cliente")}</b><div class="subtle"><span class="orderBadge">${badge}</span> · ${pct}% de fabricación</div></div><div class="actions"><button class="btn secondary small" onclick="printOrder('${o.id}')">PDF cotización</button><button class="btn yellowbtn small" onclick="printOrder('${o.id}',true)">Recibo X</button>${o.status !== "Terminado" ? `<button class="btn secondary small" onclick="finishOrder('${o.id}')">Cerrar pedido</button>` : ""}<button class="btn danger small" onclick="deleteOrderRecord('${o.id}')">Eliminar pedido</button><button class="btn secondary small" onclick="toggleOrder('${o.id}')">${o.open ? "Ocultar" : "Abrir seguimiento"}</button></div></div><div class="progress" style="margin:10px 0"><span style="width:${pct}%"></span></div>${paySummary(o)}${o.open ? o.lines.map((l) => `<div class="item ${l.finished ? "completed" : ""}"><div class="row between"><b class="item-name">${escapeHtml(l.name)} · ${l.qty} unidades</b><button class="btn ${l.finished ? "secondary" : "yellowbtn"} small" ${o.status === "Terminado" ? "disabled" : ""} onclick="toggleLine('${o.id}','${l.id}')">${l.finished ? "Reactivar línea" : "Marcar terminado"}</button></div>${trackingPanel(o, l)}</div>`).join("") : '<div class="subtle" style="margin-top:10px">Seguimiento plegado.</div>'}</div>`;
       })
       .join("");
     Array.from(el.children).forEach((card, i) => {
@@ -1753,7 +1732,7 @@ export function attach(db, navigate, refresh) {
       );
     if (
       !confirm(
-        "Se completarán todas las etapas y se descontarán los materiales reservados. El estado del pago no cambia. ¿Cerrar pedido?",
+        "Se marcarán todas las unidades como fabricadas y se descontarán los materiales reservados. El estado del pago no cambia. ¿Cerrar pedido?",
       )
     )
       return;
@@ -1939,6 +1918,11 @@ export function attach(db, navigate, refresh) {
     r.readAsText(f);
   }
   function renderAll() {
+    const quotes = new Map(data.budgets.map((b) => [b.id, b]));
+    for (const order of data.orders) {
+      const b = quotes.get(order.budgetId);
+      if (b && b.number === order.number) copyQuote(order, b);
+    }
     clientsList("a");
     $("matches").replaceChildren();
     renderStock();
@@ -1990,6 +1974,7 @@ export function attach(db, navigate, refresh) {
     adjustStock,
     setBrandPrice,
     changeTracking,
+    printOrder,
     deleteOrderRecord,
     finishOrder,
     foldLine,

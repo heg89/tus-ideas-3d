@@ -366,7 +366,9 @@ export function Budgets({ app, view }) {
         <div className="card span-12">
           <div className="section-title">
             <div>
-              <h2>Nuevo presupuesto</h2>
+              <h2 id="quoteHeading">Nuevo presupuesto</h2>
+              <button className="btn secondary small" id="cancelQuote" hidden
+                onClick={() => app.current.newBudget()}>Cancelar edición</button>
               <div className="muted">
                 Agregá productos y sus consumos estimados por unidad.
               </div>
@@ -498,6 +500,7 @@ export function Budgets({ app, view }) {
             style={{ margin: "14px 0", background: "#17171e" }}
           >
             <h3>Resumen interno de consumo estimado</h3>
+            <p id="missingHours" className="yellow" role="status" hidden />
             <div id="budgetConsumption" className="muted">
               Agregá consumos por artículo para ver el total de materiales y
               electricidad.
@@ -524,7 +527,7 @@ export function Budgets({ app, view }) {
                   app.current.saveBudget(false);
                 }}
               >
-                Guardar presupuesto
+                <span id="saveQuoteLabel">Guardar presupuesto</span>
               </button>
               <button
                 className="btn yellowbtn"

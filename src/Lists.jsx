@@ -110,6 +110,9 @@ export function History({ app }) {
               </div>
               <div className="row">
                 <b>{a.money(b.total)}</b>
+                <button className="btn secondary small" onClick={() => a.editQuote(b.id)}>
+                  Editar presupuesto
+                </button>
                 <button
                   className="btn secondary small"
                   onClick={() => a.printSaved(b.id)}

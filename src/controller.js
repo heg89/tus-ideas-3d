@@ -19,7 +19,7 @@ export function attach(db, navigate, refresh) {
     error: 5,
     ...(data.settings || {}),
   };
-  let currentCalc = null;
+  let currentCalc = null, quoteEdit = null;
   const fields = {
     Client: "Nombre o razón social",
     Address: "Domicilio",
@@ -471,7 +471,7 @@ export function attach(db, navigate, refresh) {
       "#components .material-line,.materials .material-line",
     )) {
       const [name, q, u, r] = row.querySelectorAll("input,select");
-      if (u.value === "g") r.value = kgPrice(name.value);
+      if (u.value === "g" && !row.savedName) r.value = kgPrice(name.value);
     }
     if (!$("catForm").hidden) updateEstimate();
     updateBudgetTotal();
@@ -486,6 +486,7 @@ export function attach(db, navigate, refresh) {
       }
     for (const d of document.querySelectorAll(".insert-row")) {
       const [n, q, u, r] = d.querySelectorAll("input,select");
+      if (d.savedName) continue;
       const v = matchStock(n.value)?.unitCost;
       if (Number.isFinite(v)) r.value = v;
     }
@@ -759,6 +760,14 @@ export function attach(db, navigate, refresh) {
     let d = document.createElement("div");
     d.className = "item budget-line";
     d.innerHTML = `<div class="line-head"><button type="button" class="line-toggle" aria-expanded="true" onclick="foldLine(this.closest('.budget-line'),this.getAttribute('aria-expanded')==='true')"><strong class="line-title"></strong><span class="line-value"></span></button><button class="btn danger small no-print" onclick="this.closest('.budget-line').remove();updateBudgetTotal()">Quitar</button></div><div class="line-body"><div class="grid"><div class="field span-5"><label>Producto</label><input class="line-name" oninput="updateBudgetTotal()" placeholder="Ej. Vaso cervecero"></div><div class="field span-2"><label>Cantidad</label><input class="line-qty" type="number" min="1" value="1" oninput="updateBudgetTotal()"></div><div class="field span-2"><label>Valor unitario ($)</label><input class="line-price" step="0.01" type="number" min="0" value="0" oninput="updateBudgetTotal()"></div><div class="field span-3"><label>Subtotal</label><div class="stat line-subtotal">$ 0</div></div></div><div class="row between"><b class="subtle">Consumo estimado por unidad</b><button class="btn secondary small no-print" onclick="addMaterial(this)">＋ Material</button></div><div class="materials"></div><div class="model-actions"><button class="btn small secondary" onclick="newInsert(this)">＋ Adicional</button><button class="btn small secondary" onclick="saveModel(this)">Guardar en catálogo</button></div><p class="subtle">Para reservar stock, el nombre del material debe coincidir con el inventario. Filamento en gramos; adicionales en unidades.</p></div>`;
+    const hours = document.createElement("div");
+    hours.className = "field span-4";
+    hours.innerHTML = '<label>Horas de impresión por unidad<input class="quote-hours" type="number" min="0" step="any" placeholder="Sin cargar"></label>';
+    hours.oninput = () => {
+      d.dataset.hours = hours.querySelector("input").value;
+      updateBudgetTotal();
+    };
+    d.querySelector(".line-body .grid").append(hours);
     $("budgetLines").appendChild(d);
     updateBudgetTotal();
     return d;
@@ -776,7 +785,7 @@ export function attach(db, navigate, refresh) {
     r.value = kgPrice(name.value);
     d.oninput = (e) => {
       u.value = "g";
-      r.value = kgPrice(name.value);
+      r.value = d.savedName === name.value ? d.savedRate : kgPrice(name.value);
       d.querySelector("span").textContent =
         "Precio / " + { g: "kg", u: "unidad" }[u.value];
       updateBudgetTotal();
@@ -785,6 +794,7 @@ export function attach(db, navigate, refresh) {
   }
   function fixedPower(el) {
     const hours = Math.ceil(Math.max(0, Number(el.dataset.hours ?? 0) || 0));
+    if (el.savedEnergy && hours === el.savedEnergy.hours) return el.savedEnergy;
     return {
       hours,
       per: (hours * data.settings.watts) / 1000,
@@ -834,6 +844,8 @@ export function attach(db, navigate, refresh) {
       );
     document.querySelectorAll(".budget-line").forEach((line, i) => {
       const item = b.lines[i];
+      const input = line.querySelector(".quote-hours");
+      if (document.activeElement !== input) input.value = line.dataset.hours || "";
       line.querySelector(".line-title").textContent =
         line.querySelector(".line-name").value.trim() || "Nuevo producto";
       line.querySelector(".line-value").textContent =
@@ -845,8 +857,17 @@ export function attach(db, navigate, refresh) {
     });
     $("budgetTotal").textContent = money(b.total);
     $("budgetConsumption").innerHTML = summary(b);
+    const missing = b.lines.filter(l => !l.energy.hours).map(l => l.name);
+    $("missingHours").hidden = !missing.length;
+    $("missingHours").textContent = missing.length
+      ? "Sin horas de impresión: " + missing.join(", ") + ". Revisá la electricidad y el desgaste antes de guardar." : "";
   }
   function newBudget() {
+    quoteEdit = null;
+    $("quoteHeading").textContent = "Nuevo presupuesto";
+    $("saveQuoteLabel").textContent = "Guardar presupuesto";
+    $("cancelQuote").hidden = true;
+    $("bDate").readOnly = false;
     $("modelList").replaceChildren();
     $("modelQuery").value = "";
     $("modelStatus").textContent = "";
@@ -859,6 +880,112 @@ export function attach(db, navigate, refresh) {
     $("bDate").value = new Date().toLocaleDateString("sv-SE");
     $("bNotes").value = "";
     updateBudgetTotal();
+  }
+  function linkedQuote(id) {
+    const b = data.budgets.find(x => x.id === id);
+    const o = data.orders.find(x => x.budgetId === id);
+    return { b, o, revision: JSON.stringify([b, o]) };
+  }
+  function editQuote(id) {
+    const { b, o, revision } = linkedQuote(id);
+    if (!b && !o) return;
+    if (o?.status === "Terminado")
+      return alert("Pedido cerrado. El stock físico ya fue descontado.");
+    if (!o && b.status === "Pedido confirmado")
+      return alert("Importá también Producción para actualizar las reservas de este pedido.");
+    if ((quoteEdit || $("budgetLines").children.length || $("bClient").value || $("bNotes").value)
+      && !confirm("¿Descartar el borrador actual y abrir esta cotización?")) return;
+    const source = o || b;
+    newBudget();
+    quoteEdit = { id, revision };
+    $("quoteHeading").textContent = (o ? "Editar pedido #" : "Editar presupuesto #") + source.number;
+    $("saveQuoteLabel").textContent = "Guardar cambios";
+    $("cancelQuote").hidden = false;
+    $("bDate").value = b?.date || o?.quoteDate || "";
+    $("bDate").readOnly = !!$("bDate").value;
+    $("bNotes").value = source.notes || "";
+    fillPerson("b", { ...source.customer, id: source.customerId, Client: source.client,
+      Address: source.address, City: source.city, Phone: source.phone });
+    for (const l of source.lines) {
+      const line = addBudgetLine();
+      line.dataset.lineId = l.id;
+      line.dataset.productType = l.productType || "auto";
+      line.dataset.hours = String(l.energy?.hours || 0);
+      line.savedEnergy = l.energy;
+      line.querySelector(".line-name").value = l.name;
+      line.querySelector(".line-qty").value = l.qty;
+      line.querySelector(".line-price").value = l.price;
+      if (l.otherCost) {
+        const box = document.createElement("div");
+        box.className = "field";
+        box.innerHTML = '<label>Adicionales de la calculadora por unidad ($)<input type="number" class="other-cost" min="0" step="any"></label>';
+        box.querySelector("input").value = l.otherCost;
+        box.oninput = updateBudgetTotal;
+        line.querySelector(".materials").after(box);
+      }
+      for (const m of l.materials) {
+        if (m.unit === "kwh" || m.kind === "energy") {
+          if (!l.energy) line.savedEnergy = { hours: 0, per: m.per, rate: m.rate };
+          continue;
+        }
+        const row = m.unit === "u" ? newInsert(line, false) : addMaterial(line);
+        row.savedName = row.querySelector(".mat-name").value = m.name;
+        row.querySelector(".mat-qty").value = m.per;
+        row.savedRate = row.querySelector(".rate").value = m.rate ?? "";
+      }
+      foldLine(line, !!l.energy?.hours);
+    }
+    updateBudgetTotal();
+    showView("budgets");
+    window.scrollTo(0, 0);
+  }
+  async function updateQuote(draft, print) {
+    const { id, revision } = quoteEdit;
+    const { b, o, revision: current } = linkedQuote(id);
+    if (revision !== current)
+      return alert("El pedido o presupuesto cambió. Volvé a abrirlo antes de editar.");
+    if (!$("bDate").value) return alert("Ingresá la fecha original de cotización.");
+    const quote = { ...b, ...draft, id, number: (b || o).number,
+      date: b?.date || o?.quoteDate || draft.date, created: (b || o).created,
+      status: o ? "Pedido confirmado" : b.status };
+    if (b && (b.customerId !== draft.customerId || b.customer?.Tax !== draft.customer.Tax))
+      delete quote.receiptClientTax;
+    const next = { ...data, budgets: data.budgets.map(x => x === b ? quote : x) };
+    if (o) {
+      const { cash, transfer, unknown, received } = orderBalance(o);
+      const lines = draft.lines.map(l => {
+        const old = o.lines.find(x => x.id === l.id);
+        return { ...old, ...l, done: old?.done || 0,
+          finished: !!old?.finished && old.qty === l.qty };
+      });
+      if (o.lines.some(old => old.done && !lines.some(l => l.id === old.id && l.qty >= old.done)))
+        return alert("Revisá las unidades ya fabricadas antes de quitar o reducir un artículo.");
+      const order = { ...o, lines, payment: { cash, transfer, unknown },
+        quoteDate: quote.date, notes: quote.notes, client: quote.client,
+        customer: quote.customer, customerId: quote.customerId, address: quote.address,
+        city: quote.city, phone: quote.phone };
+      if (o.customerId !== draft.customerId || o.customer?.Tax !== draft.customer.Tax)
+        delete order.receiptClientTax;
+      try { orderBalance(order); } catch {
+        return alert("El nuevo total es menor que lo cobrado (" + money(received / 100) + "). Revisá los pagos.");
+      }
+      const plan = planReservation(quote, o.needs);
+      if (!plan) return;
+      next.stock = plan.stock;
+      order.needs = Object.entries(plan.needs).map(([stockId, qty]) => ({ stockId, qty }));
+      next.orders = data.orders.map(x => x === o ? order : x);
+    }
+    const previous = data;
+    data = next;
+    try { await db.save(next); } catch {
+      if (data === next) data = previous;
+      return alert("No se guardaron los cambios. Revisá la conexión y volvé a intentar.");
+    }
+    if (data !== next) return;
+    newBudget();
+    renderAll();
+    if (o) showView("orders");
+    if (print) renderPrintable(quote);
   }
   function nextQuoteCode() {
     const used = new Set([
@@ -879,7 +1006,7 @@ export function attach(db, navigate, refresh) {
   }
   function readBudget() {
     let lines = [...document.querySelectorAll(".budget-line")].map((el) => ({
-      id: uid(),
+      id: el.dataset.lineId || uid(),
       name: el.querySelector(".line-name").value || "Artículo",
       qty: Math.max(1, +el.querySelector(".line-qty").value || 1),
       price: +el.querySelector(".line-price").value || 0,
@@ -962,7 +1089,10 @@ export function attach(db, navigate, refresh) {
       alert("Agregá al menos un artículo.");
       return;
     }
+    if (b.lines.some(l => !l.energy.hours) &&
+      !confirm($("missingHours").textContent + "\n¿Guardar de todas formas?")) return;
     b.breakdown = quoteAmounts(b);
+    if (quoteEdit) return updateQuote(b, print);
     b.number = nextQuoteCode();
     data.usedCodes.push(b.number);
     data.budgets.unshift(b);
@@ -1428,8 +1558,20 @@ export function attach(db, navigate, refresh) {
       data.orders.some((o) => o.budgetId === bid)
     )
       return;
-    const needs = {},
-      stock = data.stock.slice();
+    const plan = planReservation(b);
+    if (!plan) return;
+    data.stock = plan.stock;
+    const needs = plan.needs;
+    createOrder(b, needs);
+  }
+  function planReservation(b, previous = []) {
+    const needs = {}, stock = data.stock.map(s => ({ ...s }));
+    for (const n of previous) {
+      const s = stock.find(x => x.id === n.stockId);
+      if (!s || s.reserved + 1e-8 < n.qty)
+        return alert("Revisá las reservas de inventario antes de editar este pedido.");
+      s.reserved = +(s.reserved - n.qty).toFixed(6);
+    }
     for (const l of b.lines)
       for (const m of l.materials) {
         if (m.kind === "energy" || m.unit === "kwh") continue;
@@ -1473,11 +1615,13 @@ export function attach(db, navigate, refresh) {
       )
     )
       return;
-    data.stock = stock;
     Object.entries(needs).forEach(([id, q]) => {
-      let s = data.stock.find((x) => x.id === id);
+      let s = stock.find((x) => x.id === id);
       if (s) s.reserved = +(s.reserved + q).toFixed(6);
     });
+    return { stock, needs };
+  }
+  function createOrder(b, needs) {
     let order = {
       id: uid(),
       number: b.number,
@@ -1618,7 +1762,7 @@ export function attach(db, navigate, refresh) {
         let total = o.lines.reduce((s, l) => s + l.qty, 0),
           done = o.lines.reduce((s, l) => s + Math.min(l.done, l.qty), 0),
           pct = total ? Math.round((done / total) * 100) : 0;
-        return `<div class="item ${tone} ${o.status === "Terminado" ? "closed" : ""}"><div class="row between"><div><b>Pedido #${o.number} · ${escapeHtml(o.client || "Sin cliente")}</b><div class="subtle"><span class="orderBadge">${badge}</span> · ${pct}% de fabricación</div></div><div class="actions"><button class="btn secondary small" onclick="printOrder('${o.id}')">PDF cotización</button><button class="btn yellowbtn small" onclick="printOrder('${o.id}',true)">Recibo X</button>${o.status !== "Terminado" ? `<button class="btn secondary small" onclick="finishOrder('${o.id}')">Cerrar pedido</button>` : ""}<button class="btn danger small" onclick="deleteOrderRecord('${o.id}')">Eliminar pedido</button><button class="btn secondary small" onclick="toggleOrder('${o.id}')">${o.open ? "Ocultar" : "Abrir seguimiento"}</button></div></div><div class="progress" style="margin:10px 0"><span style="width:${pct}%"></span></div>${paySummary(o)}${o.open ? o.lines.map((l) => `<div class="item ${l.finished ? "completed" : ""}"><div class="row between"><b class="item-name">${escapeHtml(l.name)} · ${l.qty} unidades</b><button class="btn ${l.finished ? "secondary" : "yellowbtn"} small" ${o.status === "Terminado" ? "disabled" : ""} onclick="toggleLine('${o.id}','${l.id}')">${l.finished ? "Reactivar línea" : "Marcar terminado"}</button></div>${trackingPanel(o, l)}</div>`).join("") : '<div class="subtle" style="margin-top:10px">Seguimiento plegado.</div>'}</div>`;
+        return `<div class="item ${tone} ${o.status === "Terminado" ? "closed" : ""}"><div class="row between"><div><b>Pedido #${o.number} · ${escapeHtml(o.client || "Sin cliente")}</b><div class="subtle"><span class="orderBadge">${badge}</span> · ${pct}% de fabricación</div></div><div class="actions"><button class="btn secondary small" onclick="printOrder('${o.id}')">PDF cotización</button><button class="btn yellowbtn small" onclick="printOrder('${o.id}',true)">Recibo X</button>${o.status !== "Terminado" ? `<button class="btn secondary small" onclick="editQuote('${o.budgetId}')">Editar pedido</button><button class="btn secondary small" onclick="finishOrder('${o.id}')">Cerrar pedido</button>` : ""}<button class="btn danger small" onclick="deleteOrderRecord('${o.id}')">Eliminar pedido</button><button class="btn secondary small" onclick="toggleOrder('${o.id}')">${o.open ? "Ocultar" : "Abrir seguimiento"}</button></div></div><div class="progress" style="margin:10px 0"><span style="width:${pct}%"></span></div>${paySummary(o)}${o.open ? o.lines.map((l) => `<div class="item ${l.finished ? "completed" : ""}"><div class="row between"><b class="item-name">${escapeHtml(l.name)} · ${l.qty} unidades</b><button class="btn ${l.finished ? "secondary" : "yellowbtn"} small" ${o.status === "Terminado" ? "disabled" : ""} onclick="toggleLine('${o.id}','${l.id}')">${l.finished ? "Reactivar línea" : "Marcar terminado"}</button></div>${trackingPanel(o, l)}</div>`).join("") : '<div class="subtle" style="margin-top:10px">Seguimiento plegado.</div>'}</div>`;
       })
       .join("");
     Array.from(el.children).forEach((card, i) => {
@@ -1974,6 +2118,7 @@ export function attach(db, navigate, refresh) {
     adjustStock,
     setBrandPrice,
     changeTracking,
+    editQuote,
     printOrder,
     deleteOrderRecord,
     finishOrder,
@@ -2009,6 +2154,7 @@ export function attach(db, navigate, refresh) {
     confirmOrder,
     deleteBudget,
     editProduct,
+    editQuote,
     estimate,
     exportData,
     modelKey,

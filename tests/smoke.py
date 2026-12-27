@@ -51,6 +51,13 @@ def test_app():
         click('Guardar presupuesto')
         assert p.locator('#budgetHistory details > div').first.text_content() == estimate
         assert p.locator('.budget-line').count()==0
+        click('Editar presupuesto')
+        assert p.locator('#bDate').is_editable() is False
+        assert 'Llavero' in p.locator('#missingHours').inner_text()
+        assert p.locator('#budgetConsumption').text_content() == estimate
+        click('Guardar cambios')
+        p.locator('#cancelQuote').wait_for(state='hidden')
+        assert p.locator('.quoteEntry').count()==1
         for label in ['PDF', 'Generar recibo X']:
             with p.expect_download() as out:
                 click(label)
@@ -80,6 +87,15 @@ def test_app():
         p.fill('input[name=transfer]','200')
         click('Guardar cobro')
         assert 'Señado' in p.locator('.paystrip').inner_text()
+        click('Editar pedido')
+        assert p.input_value('#bDate')=='2025-03-17'
+        p.locator('.line-toggle').first.click()
+        p.locator('.line-qty').first.fill('3')
+        p.locator('.quote-hours').last.fill('1')
+        assert p.locator('#missingHours').is_hidden()
+        click('Guardar cambios')
+        p.locator('#orders').wait_for()
+        assert p.locator('#orderList > .item').count()==1
         p.click('.order-payment summary')
         assert p.input_value('input[name=cash]')=='100.25'
         p.fill('input[name=transfer]','99999999')
@@ -154,9 +170,11 @@ def test_app():
         restored = json.loads(saved.value.path().read_text())
         assert len(restored['clients'])==2
         assert len(restored['orders'])==len(restored['budgets'])==len(restored['models'])==1
+        assert restored['orders'][0]['number']==restored['budgets'][0]['number']==code
+        assert restored['orders'][0]['lines'][0]['qty']==restored['budgets'][0]['lines'][0]['qty']==3
+        assert next(s for s in restored['stock'] if s['name']=='Azul')['reserved']==210
         payment=restored['orders'][0]['payment']
         assert payment['cash']==10025 and payment['transfer']>20000
-        assert restored['stock'][0]['reserved']==140
         assert restored['budgets'][0]['status']=='Pedido confirmado'
         p.set_viewport_size({'width':390,'height':844})
         for tab in 'home calculator catalog orders clients inventory settings budgets'.split():

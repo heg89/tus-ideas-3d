@@ -13,7 +13,17 @@ def test_app():
         p.set_default_timeout(4500)
         errors = []
         p.on('pageerror', lambda e: errors.append(str(e)))
-        p.on('dialog', lambda d: d.accept())
+        dialogs = []
+        cancel = False
+        def respond(d):
+            dialogs.append(d.message)
+            if cancel:
+                d.dismiss()
+            elif d.type == 'prompt':
+                d.accept('2')
+            else:
+                d.accept()
+        p.on('dialog', respond)
         url = 'https://example.test/tus-ideas-3d/'
         p.route(url, lambda r: r.fulfill(body=html, content_type='text/html'))
         p.goto(url)
@@ -137,6 +147,35 @@ def test_app():
                 click(label)
             assert doc.value.suggested_filename.endswith(code + '.pdf')
             assert doc.value.path().read_bytes().startswith(b'%PDF')
+        def snapshot():
+            nav('settings')
+            with p.expect_download() as backup:
+                click('Exportar copia de seguridad')
+            return json.loads(backup.value.path().read_text())
+        sample = snapshot()
+        sample['stock'][0]['qty'] = 50
+        other = dict(sample['orders'][0], id='other', budgetId='otherBudget', number='OTHER123')
+        sample['orders'].append(other)
+        sample['stock'][0]['reserved'] = 420
+        p.set_input_files('#importFile', dict(name='test.json', mimeType='application/json',
+                                             buffer=json.dumps(sample).encode()))
+        nav('orders')
+        cancel = True
+        click('Cerrar pedido')
+        assert 'Ignorar el faltante' in dialogs[-1]
+        assert p.locator('#orderList .closed').count()==0
+        cancel = False
+        click('Cerrar pedido')
+        p.reload()
+        closed = snapshot()
+        assert closed['stock'][0]['qty']==0 and closed['stock'][0]['reserved']==210
+        assert closed['orders'][0]['status']=='Terminado'
+        assert closed['orders'][0]['payment']==sample['orders'][0]['payment']
+        assert closed['orders'][0]['needs'][0]['deducted']==50
+        nav('orders')
+        click('Eliminar pedido')
+        restored_stock = snapshot()['stock'][0]
+        assert restored_stock['qty']==50 and restored_stock['reserved']==210
         source = p
         p = browser.new_page(viewport={'width':390,'height':844})
         p.set_default_timeout(3500)

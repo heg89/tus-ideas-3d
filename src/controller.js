@@ -1805,7 +1805,7 @@ export function attach(db, navigate, refresh) {
     if (!o) return;
     const closed = o.status === "Terminado";
     let restore = false;
-    if (closed && o.needs?.length) {
+    if (closed && o.needs?.some(n => (n.deducted ?? n.qty) > 0)) {
       const choice = prompt(
         "Pedido #" +
           o.number +
@@ -1816,7 +1816,7 @@ export function attach(db, navigate, refresh) {
       restore = choice === "2";
       if (
         restore &&
-        o.needs.some((n) => !data.stock.some((s) => s.id === n.stockId))
+        o.needs.some((n) => (n.deducted ?? n.qty) > 0 && !data.stock.some((s) => s.id === n.stockId))
       )
         return alert(
           "Faltan materiales en el inventario. El pedido se conservó. Podés elegir mantener el stock actual.",
@@ -1852,7 +1852,7 @@ export function attach(db, navigate, refresh) {
     for (const n of o.needs || []) {
       const material = data.stock.find((x) => x.id === n.stockId);
       if (material && restore)
-        material.qty = +(material.qty + n.qty).toFixed(6);
+        material.qty = +(material.qty + (n.deducted ?? n.qty)).toFixed(6);
       if (material && !closed)
         material.reserved = Math.max(
           0,
@@ -1866,27 +1866,29 @@ export function attach(db, navigate, refresh) {
   function finishOrder(id) {
     let o = data.orders.find((x) => x.id === id);
     if (!o || o.status === "Terminado") return;
-    const pending = o.needs.filter(
-      (n) =>
-        !data.stock.some((s) => s.id === n.stockId && s.qty + 1e-8 >= n.qty),
-    );
-    if (pending.length)
-      return alert(
-        "Falta stock físico para cerrar este pedido. Actualizá Inventario o, si lo cargaste por error, usá «Eliminar pedido».",
-      );
-    if (
-      !confirm(
-        "Se marcarán todas las unidades como fabricadas y se descontarán los materiales reservados. El estado del pago no cambia. ¿Cerrar pedido?",
-      )
-    )
-      return;
-    o.needs.forEach((n) => {
-      let s = data.stock.find((x) => x.id === n.stockId);
-      if (s) {
-        s.reserved = Math.max(0, +(s.reserved - n.qty).toFixed(6));
-        s.qty = Math.max(0, +(s.qty - n.qty).toFixed(6));
-      }
-    });
+    const stock = new Map(data.stock.map(s => [s.id, s]));
+    const missing = [];
+    for (const n of o.needs) {
+      const s = stock.get(n.stockId);
+      const shortage = +(n.qty - (s?.qty ?? 0)).toFixed(6);
+      if (shortage > 0)
+        missing.push(s ? s.name + " · " + shortage + " " + s.unit : "Material sin registro en inventario");
+    }
+    const message = missing.length
+      ? "Falta stock físico para el pedido #" + o.number + ":\n" +
+        missing.slice(0, 6).join("\n") +
+        (missing.length > 6 ? "\nY " + (missing.length - 6) + " materiales más." : "") +
+        "\n\n¿Ignorar el faltante y cerrar igual? Se descontará solo el stock disponible y se liberarán las reservas de este pedido."
+      : "Se marcarán todas las unidades como fabricadas y se descontarán los materiales reservados. ¿Cerrar pedido?";
+    if (!confirm(message + "\nEl estado del pago no cambia.")) return;
+    for (const n of o.needs) {
+      const s = stock.get(n.stockId);
+      // Al eliminar un pedido cerrado solo se devuelve lo realmente descontado.
+      n.deducted = Math.max(0, Math.min(n.qty, s?.qty ?? 0));
+      if (!s) continue;
+      s.reserved = Math.max(0, +(s.reserved - n.qty).toFixed(6));
+      s.qty = Math.max(0, +(s.qty - n.deducted).toFixed(6));
+    }
     o.status = "Terminado";
     o.lines.forEach(completeLine);
     persist();

@@ -93,7 +93,10 @@ function validate(k, row) {
           Array.isArray(row.needs) &&
           ["Terminado", "En producción"].includes(row.status),
       );
-      for (const n of row.needs) check(validId(n.stockId) && amount(n.qty));
+      for (const n of row.needs) {
+        check(validId(n.stockId) && amount(n.qty));
+        if (n.deducted != null) check(amount(n.deducted) && n.deducted <= n.qty);
+      }
     } else
       check(
         amount(row.total) &&

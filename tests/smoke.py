@@ -127,6 +127,12 @@ def test_app():
         assert p.locator('.paystrip > .order-due.cleared').evaluate('e=>getComputedStyle(e).backgroundColor')=='rgba(64, 210, 138, 0.1)'
         assert p.locator('.paystrip > .order-due.cleared').evaluate('e=>getComputedStyle(e).borderTopColor')=='rgb(151, 233, 190)'
         assert p.locator('#orderList > .prepaid').evaluate('e=>getComputedStyle(e).backgroundColor')=='rgba(34, 197, 113, 0.19)'
+        def amounts(section):
+            chips = p.locator(section+' .amountChip')
+            assert chips.locator('span').all_text_contents()==['Gastos','Ahorro','Ganancia']
+            return chips.locator('strong').all_text_contents()
+        saved = amounts('#budgetHistory')
+        assert 'Pendiente' not in saved and amounts('#orderList') == saved
         files = {}
         sections = dict(clients='clients', catalog='models', inventory='stock',
                         budgets='budgets', orders='orders', settings='settings')
@@ -141,6 +147,7 @@ def test_app():
         p.locator('#budgetHistory .danger').first.click()
         p.reload()
         nav('orders')
+        assert amounts('#orderList') == saved
         code = obj['budgets'][0]['number']
         for label in ['PDF cotización', 'Recibo X']:
             with p.expect_download() as doc:
@@ -153,6 +160,7 @@ def test_app():
                 click('Exportar copia de seguridad')
             return json.loads(backup.value.path().read_text())
         sample = snapshot()
+        sample['orders'][0].pop('breakdown')
         sample['stock'][0]['qty'] = 50
         other = dict(sample['orders'][0], id='other', budgetId='otherBudget', number='OTHER123')
         sample['orders'].append(other)
@@ -160,6 +168,8 @@ def test_app():
         p.set_input_files('#importFile', dict(name='test.json', mimeType='application/json',
                                              buffer=json.dumps(sample).encode()))
         nav('orders')
+        assert p.locator('#orderList .quoteAmounts').count()==2
+        assert p.locator('#orderList .quoteAmounts').first.locator('strong').all_text_contents()==saved
         cancel = True
         click('Cerrar pedido')
         assert 'Ignorar el faltante' in dialogs[-1]
@@ -167,6 +177,8 @@ def test_app():
         cancel = False
         click('Cerrar pedido')
         p.reload()
+        nav('orders')
+        assert amounts('#orderList .closed') == saved
         closed = snapshot()
         assert closed['stock'][0]['qty']==0 and closed['stock'][0]['reserved']==210
         assert closed['orders'][0]['status']=='Terminado'

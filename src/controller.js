@@ -960,7 +960,7 @@ export function attach(db, navigate, refresh) {
       });
       if (o.lines.some(old => old.done && !lines.some(l => l.id === old.id && l.qty >= old.done)))
         return alert("Revisá las unidades ya fabricadas antes de quitar o reducir un artículo.");
-      const order = { ...o, lines, payment: { cash, transfer, unknown },
+      const order = { ...o, lines, breakdown: quote.breakdown, payment: { cash, transfer, unknown },
         quoteDate: quote.date, notes: quote.notes, client: quote.client,
         customer: quote.customer, customerId: quote.customerId, address: quote.address,
         city: quote.city, phone: quote.phone };
@@ -1123,6 +1123,8 @@ export function attach(db, navigate, refresh) {
     }
   }
   function copyQuote(o, b) {
+    if (o.breakdown === undefined && b.breakdown !== undefined)
+      o.breakdown = b.breakdown;
     o.quoteDate ||= b.date;
     o.notes ??= b.notes || "";
     o.receiptClientTax ||= b.receiptClientTax || "";
@@ -1170,7 +1172,7 @@ export function attach(db, navigate, refresh) {
   }
   function quoteAmounts(b) {
     let costs = 0,
-      savings = 0;
+      profit = 0;
     for (const l of b.lines) {
       const e = l.energy || {},
         h = e.hours || 0;
@@ -1189,13 +1191,14 @@ export function attach(db, navigate, refresh) {
       production *= 1 + data.settings.error / 100;
       costs += (production + extras) * l.qty;
       const basePrice = 2 * production + 1.5 * extras;
-      savings +=
+      profit +=
         Math.max(0, Math.round(l.price * 100) - Math.round(basePrice * 100)) *
         l.qty;
     }
-    const total = Math.round(b.total * 100),
+    const sale = b.total ?? b.lines.reduce((sum, l) => sum + l.qty * l.price, 0);
+    const total = Math.round(sale * 100),
       cost = Math.round(costs * 100);
-    return [cost / 100, (total - cost - savings) / 100, savings / 100];
+    return [cost / 100, (total - cost - profit) / 100, profit / 100];
   }
   function quoteBubbles(b) {
     const legacy = b.breakdown === undefined,
@@ -1205,7 +1208,7 @@ export function attach(db, navigate, refresh) {
       : legacy
         ? "Estimación histórica con los consumos disponibles y la configuración actual."
         : "";
-    return `<div class="quoteAmounts no-print">${["Gastos", "Ganancia", "Ahorro"].map((name, i) => `<div class="amountChip" style="--accent:var(--${["yellow", "green", "pink"][i]})"><span>${name}</span><strong>${values ? money(values[i]) : "Pendiente"}</strong></div>`).join("")}</div>${note ? '<small class="subtle no-print">' + note + "</small>" : ""}`;
+    return `<div class="quoteAmounts no-print">${["Gastos", "Ahorro", "Ganancia"].map((name, i) => `<div class="amountChip" style="--accent:var(--${["yellow", "green", "pink"][i]})"><span>${name}</span><strong>${values ? money(values[i]) : "Pendiente"}</strong></div>`).join("")}</div>${note ? '<small class="subtle no-print">' + note + "</small>" : ""}`;
   }
 
   function renderBudgetHistory() {
@@ -1762,7 +1765,7 @@ export function attach(db, navigate, refresh) {
         let total = o.lines.reduce((s, l) => s + l.qty, 0),
           done = o.lines.reduce((s, l) => s + Math.min(l.done, l.qty), 0),
           pct = total ? Math.round((done / total) * 100) : 0;
-        return `<div class="item ${tone} ${o.status === "Terminado" ? "closed" : ""}"><div class="row between"><div><b>Pedido #${o.number} · ${escapeHtml(o.client || "Sin cliente")}</b><div class="subtle"><span class="orderBadge">${badge}</span> · ${pct}% de fabricación</div></div><div class="actions"><button class="btn secondary small" onclick="printOrder('${o.id}')">PDF cotización</button><button class="btn yellowbtn small" onclick="printOrder('${o.id}',true)">Recibo X</button>${o.status !== "Terminado" ? `<button class="btn secondary small" onclick="editQuote('${o.budgetId}')">Editar pedido</button><button class="btn secondary small" onclick="finishOrder('${o.id}')">Cerrar pedido</button>` : ""}<button class="btn danger small" onclick="deleteOrderRecord('${o.id}')">Eliminar pedido</button><button class="btn secondary small" onclick="toggleOrder('${o.id}')">${o.open ? "Ocultar" : "Abrir seguimiento"}</button></div></div><div class="progress" style="margin:10px 0"><span style="width:${pct}%"></span></div>${paySummary(o)}${o.open ? o.lines.map((l) => `<div class="item ${l.finished ? "completed" : ""}"><div class="row between"><b class="item-name">${escapeHtml(l.name)} · ${l.qty} unidades</b><button class="btn ${l.finished ? "secondary" : "yellowbtn"} small" ${o.status === "Terminado" ? "disabled" : ""} onclick="toggleLine('${o.id}','${l.id}')">${l.finished ? "Reactivar línea" : "Marcar terminado"}</button></div>${trackingPanel(o, l)}</div>`).join("") : '<div class="subtle" style="margin-top:10px">Seguimiento plegado.</div>'}</div>`;
+        return `<div class="item ${tone} ${o.status === "Terminado" ? "closed" : ""}"><div class="row between"><div><b>Pedido #${o.number} · ${escapeHtml(o.client || "Sin cliente")}</b><div class="subtle"><span class="orderBadge">${badge}</span> · ${pct}% de fabricación</div></div><div class="actions"><button class="btn secondary small" onclick="printOrder('${o.id}')">PDF cotización</button><button class="btn yellowbtn small" onclick="printOrder('${o.id}',true)">Recibo X</button>${o.status !== "Terminado" ? `<button class="btn secondary small" onclick="editQuote('${o.budgetId}')">Editar pedido</button><button class="btn secondary small" onclick="finishOrder('${o.id}')">Cerrar pedido</button>` : ""}<button class="btn danger small" onclick="deleteOrderRecord('${o.id}')">Eliminar pedido</button><button class="btn secondary small" onclick="toggleOrder('${o.id}')">${o.open ? "Ocultar" : "Abrir seguimiento"}</button></div></div><div class="progress" style="margin:10px 0"><span style="width:${pct}%"></span></div>${paySummary(o)}${quoteBubbles(o)}${o.open ? o.lines.map((l) => `<div class="item ${l.finished ? "completed" : ""}"><div class="row between"><b class="item-name">${escapeHtml(l.name)} · ${l.qty} unidades</b><button class="btn ${l.finished ? "secondary" : "yellowbtn"} small" ${o.status === "Terminado" ? "disabled" : ""} onclick="toggleLine('${o.id}','${l.id}')">${l.finished ? "Reactivar línea" : "Marcar terminado"}</button></div>${trackingPanel(o, l)}</div>`).join("") : '<div class="subtle" style="margin-top:10px">Seguimiento plegado.</div>'}</div>`;
       })
       .join("");
     Array.from(el.children).forEach((card, i) => {

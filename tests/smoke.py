@@ -132,6 +132,11 @@ def test_app():
             assert chips.locator('span').all_text_contents()==['Gastos','Ahorro','Ganancia']
             return chips.locator('strong').all_text_contents()
         saved = amounts('#budgetHistory')
+        for selector in ['#budgetHistory details', '#orderList details:not(.order-payment)']:
+            detail = p.locator(selector).first
+            assert 'Desgaste de impresoras' in detail.text_content()
+            assert 'Margen de error' in detail.text_content()
+            assert detail.locator('b').last.text_content() == saved[0]
         assert 'Pendiente' not in saved and amounts('#orderList') == saved
         files = {}
         sections = dict(clients='clients', catalog='models', inventory='stock',

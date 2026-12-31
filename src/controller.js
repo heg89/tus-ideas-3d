@@ -805,7 +805,7 @@ export function attach(db, navigate, refresh) {
     const map = new Map();
     for (const l of b.lines)
       for (const m of l.energy
-        ? [...l.materials, { ...l.energy, name: "Electricidad", unit: "kwh" }]
+        ? [...l.materials.filter(m => m.unit !== "kwh" && m.kind !== "energy"), { ...l.energy, name: "Electricidad", unit: "kwh" }]
         : l.materials) {
         const k = m.name.toLowerCase() + m.unit;
         const x = map.get(k) || { name: m.name, unit: m.unit, qty: 0, cost: 0 };
@@ -823,17 +823,30 @@ export function attach(db, navigate, refresh) {
         cost: other,
       });
     const rows = [...map.values()];
-    return rows.length
-      ? rows
-          .map(
-            (x) =>
-              `<div class="row between"><span>${x.unit === "kwh" ? "Gasto fijo · Electricidad" : escapeHtml(x.name)} · ${+x.qty.toFixed(6)} ${x.unit === "kwh" ? "kWh" : x.unit}</span><b>${x.unknown ? "Precio pendiente" : money(x.cost)}</b></div>`,
-          )
-          .join("") +
-          (rows.some((x) => x.unknown)
-            ? ""
-            : `<hr>Total de consumos · ${money(rows.reduce((s, x) => s + x.cost, 0))}`)
-      : "Sin consumos cargados.";
+    if (!rows.length) return "Sin consumos cargados.";
+    const row = (label, value) =>
+      `<div class="row between"><span>${label}</span><b>${value}</b></div>`;
+    const items = rows.map(x => row(
+      `${x.unit === "kwh" ? "Gasto fijo · Electricidad" : escapeHtml(x.name)} · ${+x.qty.toFixed(6)} ${x.unit === "kwh" ? "kWh" : escapeHtml(x.unit)}`,
+      x.unknown ? "Precio pendiente" : money(x.cost),
+    )).join("");
+    const result = quoteCosts(b);
+    const values = b.breakdown === undefined ? result?.amounts : b.breakdown;
+    const total = row("Total de gastos", values ? money(values[0]) : "Pendiente");
+    if (rows.some(x => x.unknown) || !result || !values)
+      return items + "<hr>" + row("Desgaste de impresoras", "Pendiente") +
+        row("Margen de error", "Pendiente") + total;
+
+    const subtotal = Math.round(rows.reduce((sum, x) => sum + x.cost, 0) * 100);
+    const base = items + "<hr>" + row("Subtotal de consumos", money(subtotal / 100));
+    const difference = Math.round(values[0] * 100) - subtotal;
+    if (values[0] !== result.amounts[0])
+      return base + row("Desgaste y margen de error", money(difference / 100)) +
+        '<small class="subtle">El registro original no permite separar estos dos importes.</small><hr>' + total;
+    const wear = Math.round(result.wear * 100);
+    return base + row("Desgaste de impresoras", money(wear / 100)) +
+      row("Margen de error · " + escapeHtml(result.rate) + " %", money((difference - wear) / 100)) +
+      "<hr>" + total;
   }
   function updateBudgetTotal() {
     const b = readBudget();
@@ -960,7 +973,7 @@ export function attach(db, navigate, refresh) {
       });
       if (o.lines.some(old => old.done && !lines.some(l => l.id === old.id && l.qty >= old.done)))
         return alert("Revisá las unidades ya fabricadas antes de quitar o reducir un artículo.");
-      const order = { ...o, lines, breakdown: quote.breakdown, payment: { cash, transfer, unknown },
+      const order = { ...o, lines, breakdown: quote.breakdown, costSettings: quote.costSettings, payment: { cash, transfer, unknown },
         quoteDate: quote.date, notes: quote.notes, client: quote.client,
         customer: quote.customer, customerId: quote.customerId, address: quote.address,
         city: quote.city, phone: quote.phone };
@@ -1091,6 +1104,7 @@ export function attach(db, navigate, refresh) {
     }
     if (b.lines.some(l => !l.energy.hours) &&
       !confirm($("missingHours").textContent + "\n¿Guardar de todas formas?")) return;
+    b.costSettings = { machine: data.settings.machine, error: data.settings.error };
     b.breakdown = quoteAmounts(b);
     if (quoteEdit) return updateQuote(b, print);
     b.number = nextQuoteCode();
@@ -1125,6 +1139,7 @@ export function attach(db, navigate, refresh) {
   function copyQuote(o, b) {
     if (o.breakdown === undefined && b.breakdown !== undefined)
       o.breakdown = b.breakdown;
+    if (b.costSettings && !o.costSettings) o.costSettings = b.costSettings;
     o.quoteDate ||= b.date;
     o.notes ??= b.notes || "";
     o.receiptClientTax ||= b.receiptClientTax || "";
@@ -1170,15 +1185,17 @@ export function attach(db, navigate, refresh) {
         })[c],
     );
   }
-  function quoteAmounts(b) {
+  function quoteCosts(b) {
+    const { machine, error } = b.costSettings ?? data.settings;
+    let wear = 0;
     let costs = 0,
       profit = 0;
     for (const l of b.lines) {
       const e = l.energy || {},
         h = e.hours || 0;
-      let production =
-        (e.per || 0) * (e.rate || 0) +
-        (h * data.settings.machine * 8) / (4.25 * 853000);
+      const unitWear = (h * machine * 8) / (4.25 * 853000);
+      wear += unitWear * l.qty;
+      let production = (e.per || 0) * (e.rate || 0) + unitWear;
       let extras = l.otherCost || 0;
       if (!l.materials.length && !production && !extras) return null;
       for (const m of l.materials) {
@@ -1188,7 +1205,7 @@ export function attach(db, navigate, refresh) {
           if (!l.energy) production += m.per * m.rate;
         } else extras += m.per * m.rate;
       }
-      production *= 1 + data.settings.error / 100;
+      production *= 1 + error / 100;
       costs += (production + extras) * l.qty;
       const basePrice = 2 * production + 1.5 * extras;
       profit +=
@@ -1198,7 +1215,10 @@ export function attach(db, navigate, refresh) {
     const sale = b.total ?? b.lines.reduce((sum, l) => sum + l.qty * l.price, 0);
     const total = Math.round(sale * 100),
       cost = Math.round(costs * 100);
-    return [cost / 100, (total - cost - profit) / 100, profit / 100];
+    return { wear, rate: error, amounts: [cost / 100, (total - cost - profit) / 100, profit / 100] };
+  }
+  function quoteAmounts(b) {
+    return quoteCosts(b)?.amounts ?? null;
   }
   function quoteBubbles(b) {
     const legacy = b.breakdown === undefined,
@@ -1765,7 +1785,7 @@ export function attach(db, navigate, refresh) {
         let total = o.lines.reduce((s, l) => s + l.qty, 0),
           done = o.lines.reduce((s, l) => s + Math.min(l.done, l.qty), 0),
           pct = total ? Math.round((done / total) * 100) : 0;
-        return `<div class="item ${tone} ${o.status === "Terminado" ? "closed" : ""}"><div class="row between"><div><b>Pedido #${o.number} · ${escapeHtml(o.client || "Sin cliente")}</b><div class="subtle"><span class="orderBadge">${badge}</span> · ${pct}% de fabricación</div></div><div class="actions"><button class="btn secondary small" onclick="printOrder('${o.id}')">PDF cotización</button><button class="btn yellowbtn small" onclick="printOrder('${o.id}',true)">Recibo X</button>${o.status !== "Terminado" ? `<button class="btn secondary small" onclick="editQuote('${o.budgetId}')">Editar pedido</button><button class="btn secondary small" onclick="finishOrder('${o.id}')">Cerrar pedido</button>` : ""}<button class="btn danger small" onclick="deleteOrderRecord('${o.id}')">Eliminar pedido</button><button class="btn secondary small" onclick="toggleOrder('${o.id}')">${o.open ? "Ocultar" : "Abrir seguimiento"}</button></div></div><div class="progress" style="margin:10px 0"><span style="width:${pct}%"></span></div>${paySummary(o)}${quoteBubbles(o)}${o.open ? o.lines.map((l) => `<div class="item ${l.finished ? "completed" : ""}"><div class="row between"><b class="item-name">${escapeHtml(l.name)} · ${l.qty} unidades</b><button class="btn ${l.finished ? "secondary" : "yellowbtn"} small" ${o.status === "Terminado" ? "disabled" : ""} onclick="toggleLine('${o.id}','${l.id}')">${l.finished ? "Reactivar línea" : "Marcar terminado"}</button></div>${trackingPanel(o, l)}</div>`).join("") : '<div class="subtle" style="margin-top:10px">Seguimiento plegado.</div>'}</div>`;
+        return `<div class="item ${tone} ${o.status === "Terminado" ? "closed" : ""}"><div class="row between"><div><b>Pedido #${o.number} · ${escapeHtml(o.client || "Sin cliente")}</b><div class="subtle"><span class="orderBadge">${badge}</span> · ${pct}% de fabricación</div></div><div class="actions"><button class="btn secondary small" onclick="printOrder('${o.id}')">PDF cotización</button><button class="btn yellowbtn small" onclick="printOrder('${o.id}',true)">Recibo X</button>${o.status !== "Terminado" ? `<button class="btn secondary small" onclick="editQuote('${o.budgetId}')">Editar pedido</button><button class="btn secondary small" onclick="finishOrder('${o.id}')">Cerrar pedido</button>` : ""}<button class="btn danger small" onclick="deleteOrderRecord('${o.id}')">Eliminar pedido</button><button class="btn secondary small" onclick="toggleOrder('${o.id}')">${o.open ? "Ocultar" : "Abrir seguimiento"}</button></div></div><div class="progress" style="margin:10px 0"><span style="width:${pct}%"></span></div>${paySummary(o)}<details class="no-print"><summary>Consumos internos</summary><div>${summary(o)}</div></details>${quoteBubbles(o)}${o.open ? o.lines.map((l) => `<div class="item ${l.finished ? "completed" : ""}"><div class="row between"><b class="item-name">${escapeHtml(l.name)} · ${l.qty} unidades</b><button class="btn ${l.finished ? "secondary" : "yellowbtn"} small" ${o.status === "Terminado" ? "disabled" : ""} onclick="toggleLine('${o.id}','${l.id}')">${l.finished ? "Reactivar línea" : "Marcar terminado"}</button></div>${trackingPanel(o, l)}</div>`).join("") : '<div class="subtle" style="margin-top:10px">Seguimiento plegado.</div>'}</div>`;
       })
       .join("");
     Array.from(el.children).forEach((card, i) => {

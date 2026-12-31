@@ -1,4 +1,4 @@
-import { orderBalance } from "./payments.js";
+import { orderBalance, splitSale } from "./payments.js";
 import { makePDF } from "./pdf.js";
 export function attach(db, navigate, refresh) {
   const $ = (id) => document.getElementById(id);
@@ -227,8 +227,8 @@ export function attach(db, navigate, refresh) {
       error = base * err,
       production = base + error,
       cost = production + ex,
-      extraProfit = ex * 0.5,
-      price = production * mult + ex + extraProfit;
+      price = production * mult + ex * 1.5;
+    const [expenses, savings, profit] = splitSale(price, cost);
     currentCalc = {
       g,
       h,
@@ -246,7 +246,7 @@ export function attach(db, navigate, refresh) {
       error,
     };
     $("calcResult").innerHTML =
-      `<div class="item"><div class="muted">Costo estimado por unidad</div><div class="stat">${money(cost)}</div></div><div class="item row between"><span>Filamento</span><b>${money(filament)}</b></div><div class="item row between"><span>Electricidad</span><b>${money(electric)}</b></div><div class="item row between"><span>Amortización estimada</span><b>${money(wear)}</b></div><div class="item row between"><span>Gastos adicionales</span><b>${money(ex)}</b></div><div class="item row between"><span>Margen de error de fabricación</span><b>${money(error)}</b></div><div class="item row between"><span>Precio de venta por unidad</span><b class="stat yellow">${money(price)}</b></div><div class="item row between split" style="--accent:var(--yellow)"><span>Gastos</span><b>${money(cost)}</b></div><div class="item row between split" style="--accent:var(--green)"><span>Ganancia<small style="display:block">Incluye ${money(extraProfit)} por adicionales</small></span><b class="green">${money(production * Math.min(1, Math.max(0, mult - 1)) + extraProfit)}</b></div><div class="item row between split" style="--accent:var(--pink)"><span>Fondo de ahorro</span><b class="pink">${money(Math.max(mult - 2, 0) * production)}</b></div><button class="btn secondary" style="margin-top:12px" onclick="useCalcInBudget()">Pasar a presupuesto</button><p class="subtle">Amortización provisional calibrada para replicar el cálculo de referencia anterior; debe revisarse con la vida útil real de la máquina.</p>`;
+      `<div class="item"><div class="muted">Costo estimado por unidad</div><div class="stat">${money(cost)}</div></div><div class="item row between"><span>Filamento</span><b>${money(filament)}</b></div><div class="item row between"><span>Electricidad</span><b>${money(electric)}</b></div><div class="item row between"><span>Amortización estimada</span><b>${money(wear)}</b></div><div class="item row between"><span>Gastos adicionales</span><b>${money(ex)}</b></div><div class="item row between"><span>Margen de error de fabricación</span><b>${money(error)}</b></div><div class="item row between"><span>Precio de venta por unidad</span><b class="stat yellow">${money(price)}</b></div><div class="item row between split" style="--accent:var(--yellow)"><span>Gastos</span><b>${money(expenses)}</b></div><div class="item row between split" style="--accent:var(--green)"><span>Ahorro</span><b class="green">${money(savings)}</b></div><div class="item row between split" style="--accent:var(--pink)"><span>Ganancia</span><b class="pink">${money(profit)}</b></div><button class="btn secondary" style="margin-top:12px" onclick="useCalcInBudget()">Pasar a presupuesto</button><p class="subtle">Amortización provisional calibrada para replicar el cálculo de referencia anterior; debe revisarse con la vida útil real de la máquina.</p>`;
   }
   function useCalcInBudget() {
     let l =
@@ -1188,8 +1188,7 @@ export function attach(db, navigate, refresh) {
   function quoteCosts(b) {
     const { machine, error } = b.costSettings ?? data.settings;
     let wear = 0;
-    let costs = 0,
-      profit = 0;
+    let costs = 0;
     for (const l of b.lines) {
       const e = l.energy || {},
         h = e.hours || 0;
@@ -1207,28 +1206,27 @@ export function attach(db, navigate, refresh) {
       }
       production *= 1 + error / 100;
       costs += (production + extras) * l.qty;
-      const basePrice = 2 * production + 1.5 * extras;
-      profit +=
-        Math.max(0, Math.round(l.price * 100) - Math.round(basePrice * 100)) *
-        l.qty;
     }
-    const sale = b.total ?? b.lines.reduce((sum, l) => sum + l.qty * l.price, 0);
-    const total = Math.round(sale * 100),
-      cost = Math.round(costs * 100);
-    return { wear, rate: error, amounts: [cost / 100, (total - cost - profit) / 100, profit / 100] };
+    return { wear, rate: error, amounts: splitSale(quoteSale(b), costs) };
+  }
+  function quoteSale(b) {
+    return b.total ?? b.lines.reduce((sum, l) => sum + l.qty * l.price, 0);
   }
   function quoteAmounts(b) {
     return quoteCosts(b)?.amounts ?? null;
   }
   function quoteBubbles(b) {
     const legacy = b.breakdown === undefined,
-      values = legacy ? quoteAmounts(b) : b.breakdown;
+      values = legacy ? quoteAmounts(b) :
+        b.breakdown ? splitSale(quoteSale(b), b.breakdown[0]) : null;
     const note = !values
       ? "Faltan costos para calcular el desglose."
       : legacy
         ? "Estimación histórica con los consumos disponibles y la configuración actual."
         : "";
-    return `<div class="quoteAmounts no-print">${["Gastos", "Ahorro", "Ganancia"].map((name, i) => `<div class="amountChip" style="--accent:var(--${["yellow", "green", "pink"][i]})"><span>${name}</span><strong>${values ? money(values[i]) : "Pendiente"}</strong></div>`).join("")}</div>${note ? '<small class="subtle no-print">' + note + "</small>" : ""}`;
+    const loss = values ? Math.round(values[0] * 100) - Math.round(quoteSale(b) * 100) : 0;
+    const warning = loss > 0 ? `<p class="yellow no-print">Gastos sin cubrir · ${money(loss / 100)}</p>` : "";
+    return `<div class="quoteAmounts no-print">${["Gastos", "Ahorro", "Ganancia"].map((name, i) => `<div class="amountChip" style="--accent:var(--${["yellow", "green", "pink"][i]})"><span>${name}</span><strong>${values ? money(values[i]) : "Pendiente"}</strong></div>`).join("")}</div>${warning}${note ? '<small class="subtle no-print">' + note + "</small>" : ""}`;
   }
 
   function renderBudgetHistory() {

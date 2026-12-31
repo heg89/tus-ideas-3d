@@ -25,3 +25,12 @@ export function orderBalance(order) {
     throw Error("Revisá los importes del pedido.");
   return { cash, transfer, unknown, total, received, due: total - received };
 }
+
+// El ahorro se cubre antes de asignar ganancia, incluso en pedidos mixtos.
+export function splitSale(sale, expenses) {
+  const total = Math.round(sale * 100);
+  const cost = Math.round(expenses * 100);
+  const available = Math.max(0, total - cost);
+  const savings = Math.min(cost, available);
+  return [cost / 100, savings / 100, (available - savings) / 100];
+}

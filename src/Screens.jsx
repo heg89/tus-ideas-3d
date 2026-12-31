@@ -103,7 +103,7 @@ export function Calculator({ app, view }) {
               <label>Adicionales por unidad ($)</label>
               <input id="cExtras" type="number" defaultValue="0" />
               <small className="subtle">
-                Se cobra el costo más un 50 % fijo de ganancia.
+                Al costo del adicional se le suma un recargo fijo del 50 %.
               </small>
             </div>
             <div className="field span-6">
